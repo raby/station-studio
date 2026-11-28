@@ -6,6 +6,13 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-11-28
+
+No page asks you to type a command any more: a welcome shows a new
+install its first steps, and buttons stand where commands were. A rule
+a station's template sets now keeps its value, and `station-studio
+generate` makes the same weeks as the app.
+
 ### Added
 
 - A welcome on the Stations page until a station has its first week:
