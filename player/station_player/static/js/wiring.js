@@ -155,9 +155,11 @@ volume.addEventListener("input", () => {
 $("#btn-play").addEventListener("click", togglePlay);
 $("#btn-next").addEventListener("click", () => step(1, { userInitiated: true }));
 $("#btn-prev").addEventListener("click", previous);
-$("#btn-shuffle").addEventListener("click", () => {
-  S.shuffle = !S.shuffle;
-  store("shuffle", S.shuffle ? "1" : "0");
+// Shuffle on or off: what's playing carries on, and the rest of the
+// queue is reordered around it.
+function setShuffle(on, { save = true } = {}) {
+  S.shuffle = on;
+  if (save) savePref("shuffle", on);
   if (S.mode === "track" && S.pos >= 0) {
     const idx = S.order[S.pos];
     const { order } = buildOrder(S.queue.length, idx);
@@ -167,13 +169,17 @@ $("#btn-shuffle").addEventListener("click", () => {
   }
   syncButtons();
   queueChanged();
-});
-$("#btn-repeat").addEventListener("click", () => {
-  S.repeat = { off: "all", all: "one", one: "off" }[S.repeat];
-  store("repeat", S.repeat);
+}
+
+function setRepeat(mode, { save = true } = {}) {
+  S.repeat = mode;
+  if (save) savePref("repeat", mode);
   syncButtons();
   queueChanged();
-});
+}
+
+$("#btn-shuffle").addEventListener("click", () => setShuffle(!S.shuffle));
+$("#btn-repeat").addEventListener("click", () => setRepeat({ off: "all", all: "one", one: "off" }[S.repeat]));
 for (const b of document.querySelectorAll(".nav-item[data-view]")) {
   b.addEventListener("click", () => show({ type: b.dataset.view }));
 }

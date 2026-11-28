@@ -153,6 +153,31 @@ function store(key, value) {
   } catch { return null; }
 }
 
+// ---------- settings kept with the player ------------------------------
+// Crossfade, volume levelling, the clock face, the start page, shuffle
+// and repeat are kept in the player's settings file (/api/prefs), so its
+// own window and a browser tab share them and clearing browser data
+// doesn't lose them. This browser's storage keeps a copy under its old
+// names, for the moment before the file's are in (applyPrefs, settings.js);
+// values from before the file had them move across once (moveLocalPrefs).
+const PREFS = {
+  crossfade: { local: "crossfade", read: (v) => Number(v) || 0, write: String },
+  levelling: { local: "level", read: (v) => v === "1", write: (on) => (on ? "1" : "0") },
+  clock_face: { local: "clock-face", read: (v) => (v === "analogue" ? "analogue" : "digital"), write: String },
+  start_page: { local: "start-page", read: (v) => (v === "home" ? "home" : "radio"), write: String },
+  shuffle: { local: "shuffle", read: (v) => v === "1", write: (on) => (on ? "1" : "0") },
+  repeat: { local: "repeat", read: (v) => (["all", "one"].includes(v) ? v : "off"), write: String },
+};
+
+// Keep one preference: this browser's copy now, the settings file in the
+// background (a failure says so, and the copy still holds here).
+function savePref(key, value) {
+  store(PREFS[key].local, PREFS[key].write(value));
+  if (S.lib?.config) S.lib.config.prefs = { ...(S.lib.config.prefs || {}), [key]: value };
+  return api("/api/prefs", { [key]: value }, { quiet: true })
+    .catch((err) => toast(`Couldn't keep that setting: ${err.message}`, { error: true }));
+}
+
 let pending = 0;
 
 function setBusy(delta) {
@@ -265,6 +290,7 @@ const S = {
   radioSrc: null,        // relay through the player, or the URL itself
   radioTitle: null,      // song the station says is playing
   reconnects: [],        // times the radio dropped and was reconnected
+  // This browser's copies until the settings file's are in (applyPrefs).
   shuffle: store("shuffle") === "1",
   repeat: store("repeat") || "off", // off | all | one
 };

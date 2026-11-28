@@ -2336,3 +2336,104 @@ def test_plain_player_hides_the_studio_tools(page, player):
     page.evaluate("api('/api/settings', { studio: false }).then(loadState).then(renderView)")
     sync_api.expect(page.locator(".view-head h1, .radio-head h1").first).to_be_visible()
     page.wait_for_function("() => S.view.type === 'radio'")
+
+
+# ---- settings kept with the player, not the browser -------------------------
+# Each browser context has its own storage, as the Mac window and a
+# browser tab do, and a new one is browser data cleared.
+
+def _open(browser, url, local=None):
+    ctx = browser.new_context()
+    pg = ctx.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    if local:
+        pg.add_init_script("(() => { if (!sessionStorage.getItem('seeded')) { "
+                           + "".join(f"localStorage.setItem('sp.{k}', {json.dumps(v)});" for k, v in local.items())
+                           + " sessionStorage.setItem('seeded', '1'); } })()")
+    pg.goto(url)
+    pg.wait_for_function("() => S.lib && launch.ready")
+    return ctx, pg, errors
+
+
+def test_settings_are_kept_in_the_players_settings_file(page, player):
+    app = player[0]
+    open_settings(page, "playback")
+    page.locator("#crossfade").focus()
+    for _ in range(3):
+        page.keyboard.press("ArrowRight")
+    page.get_by_label("Even out the volume between tracks").check()
+    open_settings(page, "app")
+    page.locator("#start-page").select_option("home")
+    page.locator("#btn-shuffle").click()
+    page.locator("#btn-repeat").click()
+    page.locator(".nav-item[data-view=clock]").click()
+    page.get_by_role("button", name="Clock face").click()
+    want = {"crossfade": 3, "levelling": True, "start_page": "home",
+            "shuffle": True, "repeat": "all", "clock_face": "analogue"}
+    deadline = time.time() + 5
+    while app.prefs() != want and time.time() < deadline:
+        time.sleep(0.05)
+    assert app.prefs() == want
+    saved = json.loads((player[2] / "home" / "config.json").read_text())
+    assert saved["prefs"] == want
+
+
+def test_another_window_has_the_same_settings(browser, player):
+    """The Mac window and a browser tab (or a browser whose data was
+    cleared) start with the settings the player keeps."""
+    app, url, _ = player
+    app.set_prefs({"crossfade": 5, "levelling": True, "start_page": "home",
+                   "shuffle": True, "repeat": "one", "clock_face": "analogue"})
+    ctx, pg, errors = _open(browser, url)
+    try:
+        assert pg.evaluate("S.view.type") == "home"  # its start page
+        assert pg.evaluate("[X.secs, L.on, S.shuffle, S.repeat, C.face]") == [5, True, True, "one", "analogue"]
+        assert pg.locator("#btn-shuffle").get_attribute("aria-pressed") == "true"
+        # This browser's copy follows the player's.
+        assert pg.evaluate("localStorage.getItem('sp.repeat')") == "one"
+    finally:
+        ctx.close()
+    assert not errors, errors
+
+
+def test_a_window_catches_up_when_it_comes_back(browser, player):
+    app, url, _ = player
+    ctx_a, a, errors_a = _open(browser, url)
+    ctx_b, b, errors_b = _open(browser, url)
+    try:
+        a.locator("#btn-shuffle").click()
+        open_settings(a, "playback")
+        a.locator("#crossfade").focus()
+        a.keyboard.press("ArrowRight")
+        deadline = time.time() + 5
+        while app.prefs() != {"shuffle": True, "crossfade": 1} and time.time() < deadline:
+            time.sleep(0.05)
+        assert b.evaluate("[S.shuffle, X.secs]") == [False, 0]
+        b.evaluate("window.dispatchEvent(new Event('focus'))")
+        b.wait_for_function("() => S.shuffle && X.secs === 1")
+        assert b.locator("#btn-shuffle").get_attribute("aria-pressed") == "true"
+    finally:
+        ctx_a.close()
+        ctx_b.close()
+    assert not errors_a and not errors_b, errors_a + errors_b
+
+
+def test_settings_from_before_move_into_the_settings_file_once(browser, player):
+    """Settings from an older version, kept in a browser only, move to the
+    player's settings file; a second window's older ones don't overwrite
+    them, and what that file didn't have yet is filled in."""
+    app, url, _ = player
+    ctx_a, a, errors_a = _open(browser, url, {"crossfade": "4", "shuffle": "1", "clock-face": "analogue"})
+    try:
+        assert app.prefs() == {"crossfade": 4, "shuffle": True, "clock_face": "analogue"}
+        assert a.evaluate("[X.secs, S.shuffle, C.face]") == [4, True, "analogue"]
+    finally:
+        ctx_a.close()
+    ctx_b, b, errors_b = _open(browser, url, {"crossfade": "9", "repeat": "all"})
+    try:
+        assert app.prefs() == {"crossfade": 4, "shuffle": True, "clock_face": "analogue", "repeat": "all"}
+        assert b.evaluate("[X.secs, S.shuffle, S.repeat]") == [4, True, "all"]
+    finally:
+        ctx_b.close()
+    assert not errors_a and not errors_b, errors_a + errors_b

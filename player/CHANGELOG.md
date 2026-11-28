@@ -7,6 +7,16 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Changed
+
+- Crossfade, volume levelling, the clock face, the page it opens on,
+  shuffle and repeat are kept with Station Player, in its settings
+  file, instead of in the browser. Station Player's own window and a
+  browser tab now share them, a window you come back to picks up a
+  change made in another, and clearing browser data no longer loses
+  them. Your settings from before move across the first time you open
+  this version. Volume stays per window.
+
 ## [0.27.0] - 2026-11-27
 
 ### Added

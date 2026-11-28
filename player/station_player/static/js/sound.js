@@ -153,9 +153,9 @@ function waveWake() {
 document.addEventListener("visibilitychange", waveWake);
 calm.addEventListener("change", waveWake);
 
-function setLevelling(on) {
+function setLevelling(on, { save = true } = {}) {
   L.on = on;
-  store("level", on ? "1" : "0");
+  if (save) savePref("levelling", on);
   if (on) ensureGraph();
   decks.forEach((d, i) => setDeckGain(i, d.dataset.trackId, true));
   if (on && S.mode === "track") {

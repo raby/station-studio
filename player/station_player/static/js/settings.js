@@ -207,7 +207,7 @@ function appSection() {
       el("label", { for: "start-page" }, "Open on"),
       el("select", {
         id: "start-page",
-        onchange: (e) => { store("start-page", e.target.value); toast(`Station Player will open on ${e.target.selectedOptions[0].textContent}`); },
+        onchange: (e) => { savePref("start_page", e.target.value); toast(`Station Player will open on ${e.target.selectedOptions[0].textContent}`); },
       }, ...[["radio", "the Radio page"], ["home", "Home"]].map(([v, label]) => el("option", { value: v, selected: startPage() === v }, label)))),
     updateSettings(),
     browser || S.lib.mac_app ? null : el("p", { class: "help" },
@@ -228,7 +228,7 @@ function appSection() {
 }
 
 // Where a new window opens: the Radio page, or Home.
-const startPage = () => (store("start-page") === "home" ? "home" : "radio");
+const startPage = () => PREFS.start_page.read(S.lib?.config?.prefs?.start_page ?? store("start-page"));
 
 // Settings › App: this version, Check for updates, and Update to the new one.
 function updateSettings() {
@@ -444,3 +444,76 @@ function remoteSection() {
     ...box);
 }
 
+
+// ---------- settings kept with the player ------------------------------
+
+// The settings file's crossfade, levelling, clock face, start page,
+// shuffle and repeat (savePref, core.js), applied to this window, and
+// kept as this browser's copy. Says whether anything changed.
+function applyPrefs(prefs) {
+  let changed = false;
+  if (typeof prefs.crossfade === "number" && prefs.crossfade !== X.secs) {
+    setCrossfade(prefs.crossfade, { save: false });
+    changed = true;
+  }
+  if (typeof prefs.levelling === "boolean" && prefs.levelling !== L.on) {
+    // Nothing playing yet: the sound graph is made when it's needed.
+    if (S.mode === "idle") L.on = prefs.levelling;
+    else setLevelling(prefs.levelling, { save: false });
+    changed = true;
+  }
+  if (prefs.clock_face && prefs.clock_face !== C.face) {
+    C.face = prefs.clock_face;
+    changed = true;
+  }
+  if (typeof prefs.shuffle === "boolean" && prefs.shuffle !== S.shuffle) {
+    setShuffle(prefs.shuffle, { save: false });
+    changed = true;
+  }
+  if (prefs.repeat && prefs.repeat !== S.repeat) {
+    setRepeat(prefs.repeat, { save: false });
+    changed = true;
+  }
+  for (const [key, value] of Object.entries(prefs)) {
+    if (PREFS[key]) store(PREFS[key].local, PREFS[key].write(value));
+  }
+  return changed;
+}
+
+// Settings from before they were kept in the settings file live only in
+// this browser: the ones the file doesn't have yet move across, once.
+// (A window that has already moved its own leaves the file's alone.)
+async function moveLocalPrefs() {
+  const have = S.lib.config.prefs || {};
+  const move = {};
+  for (const [key, p] of Object.entries(PREFS)) {
+    const local = store(p.local);
+    if (!(key in have) && local !== null) move[key] = p.read(local);
+  }
+  if (!Object.keys(move).length) return;
+  try {
+    S.lib.config.prefs = (await api("/api/prefs", move, { quiet: true })).prefs;
+  } catch { /* kept here; tried again next start */ }
+}
+
+// Another window (the Mac window, a browser tab) may have changed them:
+// catch up when this one comes back into view.
+let catchingUp = false;  // focus and visibilitychange often come together
+async function catchUpPrefs() {
+  if (document.hidden || !S.lib || catchingUp) return;
+  catchingUp = true;
+  let prefs;
+  try {
+    ({ prefs } = await api("/api/prefs"));
+  } catch {
+    return;
+  } finally {
+    catchingUp = false;
+  }
+  S.lib.config.prefs = prefs;
+  const changed = applyPrefs(prefs);
+  // A page showing them now shows the new ones (not mid-edit of an alarm).
+  if (changed && (S.view.type === "settings" || (S.view.type === "clock" && !C.editing))) renderView();
+}
+document.addEventListener("visibilitychange", catchUpPrefs);
+window.addEventListener("focus", catchUpPrefs);

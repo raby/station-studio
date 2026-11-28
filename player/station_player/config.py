@@ -90,6 +90,10 @@ class Config:
     remote: bool = False
     remote_token: str = ""
     remote_port: int = 8766
+    # how this player plays and looks, kept here rather than in the
+    # browser so its own window and a browser tab share them (see
+    # clean_prefs): only the ones that have been set
+    prefs: dict = field(default_factory=dict)
 
     def to_json(self) -> dict:
         return asdict(self)
@@ -153,6 +157,56 @@ def _stations(value) -> list[dict]:
             if isinstance(feed, str) and (not feed or feed.startswith(("http://", "https://"))):
                 st["feed"] = feed
             out.append(st)
+    return out
+
+
+MAX_CROSSFADE = 12  # seconds; the page's crossfade slider goes up to this
+# Each preference's allowed values (a check, or the choices).
+PREF_CHOICES = {
+    "clock_face": ("digital", "analogue"),
+    "start_page": ("radio", "home"),
+    "repeat": ("off", "all", "one"),
+}
+PREF_SWITCHES = ("levelling", "shuffle")
+PREF_KEYS = ("crossfade", *PREF_SWITCHES, *PREF_CHOICES)
+
+
+def _one_pref(key: str, value):
+    """`value` for preference `key`, checked. Raises ValueError with a
+    message for people."""
+    if key == "crossfade":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= MAX_CROSSFADE:
+            raise ValueError(f"Crossfade must be a number of seconds from 0 to {MAX_CROSSFADE}")
+        return int(value) if float(value).is_integer() else float(value)
+    if key in PREF_SWITCHES:
+        if not isinstance(value, bool):
+            raise ValueError(f"{key} must be true or false")
+        return value
+    if key in PREF_CHOICES:
+        if value not in PREF_CHOICES[key]:
+            raise ValueError(f"{key} must be one of: {', '.join(PREF_CHOICES[key])}")
+        return value
+    raise ValueError(f"There's no setting called {key!r}")
+
+
+def clean_prefs(value, *, strict: bool = True) -> dict:
+    """Crossfade, volume levelling, the clock face, the start page,
+    shuffle and repeat: {key: value} for those given, checked.
+
+    Strict (from the page): anything wrong raises ValueError, so nothing
+    is half-saved. Not strict (reading the settings file): what's wrong
+    is dropped and the rest kept."""
+    if not isinstance(value, dict):
+        if strict:
+            raise ValueError("The settings aren't set out properly (expected an object)")
+        return {}
+    out = {}
+    for key, v in value.items():
+        try:
+            out[key] = _one_pref(key, v)
+        except ValueError:
+            if strict:
+                raise
     return out
 
 
@@ -295,6 +349,7 @@ def config_from_json(data: dict) -> Config:
         if isinstance(data.get(key), bool):
             setattr(cfg, key, data[key])
     cfg.alarms = _alarms_from_json(data)
+    cfg.prefs = clean_prefs(data.get("prefs"), strict=False)
     token = data.get("remote_token")
     if isinstance(token, str) and re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
         cfg.remote_token = token

@@ -5,6 +5,8 @@
   updateNow();
   try {
     await loadState();
+    await moveLocalPrefs();
+    applyPrefs(S.lib.config.prefs || {});
     // A station's desktop icon started the player: play it now, without
     // waiting for the music library to be read.
     try {
