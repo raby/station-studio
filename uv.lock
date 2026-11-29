@@ -1668,7 +1668,7 @@ dev = [
 
 [[package]]
 name = "station-player"
-version = "0.27.0"
+version = "0.28.0"
 source = { editable = "player" }
 dependencies = [
     { name = "station-appkit" },

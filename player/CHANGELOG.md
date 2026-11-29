@@ -7,6 +7,11 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-11-29
+
+Your settings now stay with Station Player rather than with the
+browser, so its own window and a browser tab agree.
+
 ### Changed
 
 - Crossfade, volume levelling, the clock face, the page it opens on,
