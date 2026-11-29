@@ -504,6 +504,8 @@ async function catchUpPrefs() {
   catchingUp = true;
   let prefs;
   try {
+    // This window's own changes first, or the read could undo them.
+    await prefSaves;
     ({ prefs } = await api("/api/prefs"));
   } catch {
     return;
@@ -512,8 +514,18 @@ async function catchUpPrefs() {
   }
   S.lib.config.prefs = prefs;
   const changed = applyPrefs(prefs);
-  // A page showing them now shows the new ones (not mid-edit of an alarm).
-  if (changed && (S.view.type === "settings" || (S.view.type === "clock" && !C.editing))) renderView();
+  // A page showing them now shows the new ones: not mid-edit of an
+  // alarm, nor with something typed on it that a redraw would lose.
+  const showing = S.view.type === "settings" || (S.view.type === "clock" && !C.editing);
+  if (changed && showing && !viewHasTyping()) renderView();
+}
+
+// Is anything typed on the page and not yet added or saved (a path to
+// change, a station's address)?
+function viewHasTyping() {
+  return [...document.querySelectorAll("#view input, #view textarea")].some((f) =>
+    (f.tagName === "TEXTAREA" || ["text", "url", "search", ""].includes(f.getAttribute("type") || ""))
+    && f.value !== f.defaultValue);
 }
 document.addEventListener("visibilitychange", catchUpPrefs);
 window.addEventListener("focus", catchUpPrefs);

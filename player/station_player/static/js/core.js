@@ -171,12 +171,37 @@ const PREFS = {
 
 // Keep one preference: this browser's copy now, the settings file in the
 // background (a failure says so, and the copy still holds here).
+//
+// Saves go one after another, each taking everything changed since the
+// last: the player answers requests side by side, so two in flight (a
+// dragged slider, a double-click on shuffle) could otherwise land in
+// the wrong order and keep the older value. catchUpPrefs waits for them.
+const unsavedPrefs = {};
+let prefSaves = Promise.resolve();
 function savePref(key, value) {
   store(PREFS[key].local, PREFS[key].write(value));
   if (S.lib?.config) S.lib.config.prefs = { ...(S.lib.config.prefs || {}), [key]: value };
-  return api("/api/prefs", { [key]: value }, { quiet: true })
-    .catch((err) => toast(`Couldn't keep that setting: ${err.message}`, { error: true }));
+  unsavedPrefs[key] = value;
+  prefSaves = prefSaves.then(async () => {
+    const changes = { ...unsavedPrefs };
+    if (!Object.keys(changes).length) return;  // an earlier save took these
+    for (const k of Object.keys(changes)) delete unsavedPrefs[k];
+    try {
+      await api("/api/prefs", changes, { quiet: true, keepalive: true });
+    } catch (err) {
+      toast(`Couldn't keep that setting: ${err.message}`, { error: true });
+    }
+  });
+  return prefSaves;
 }
+// Closing the window with a change still waiting behind a save: send it
+// now, or the settings file keeps the older value (and, next start, wins
+// over this browser's newer copy).
+window.addEventListener("pagehide", () => {
+  if (!Object.keys(unsavedPrefs).length) return;
+  api("/api/prefs", { ...unsavedPrefs }, { quiet: true, keepalive: true }).catch(() => {});
+  for (const k of Object.keys(unsavedPrefs)) delete unsavedPrefs[k];
+});
 
 let pending = 0;
 
@@ -197,11 +222,14 @@ function announce(text) {
 }
 
 // `quiet` is for background calls, which shouldn't show "Updating library…".
-async function api(path, body, { quiet = false } = {}) {
+// keepalive: the request carries on if the window closes (a setting
+// changed just before quitting).
+async function api(path, body, { quiet = false, keepalive = false } = {}) {
   const opts = body === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Station-Player": "1" },
     body: JSON.stringify(body),
+    keepalive,
   };
   // Settings changes rescan the library, which can take a while.
   const busy = body !== undefined && !quiet;

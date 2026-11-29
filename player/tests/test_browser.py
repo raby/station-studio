@@ -2437,3 +2437,87 @@ def test_settings_from_before_move_into_the_settings_file_once(browser, player):
     finally:
         ctx_b.close()
     assert not errors_a and not errors_b, errors_a + errors_b
+
+
+def test_quick_changes_keep_the_last_one(page, player):
+    """A dragged slider or a double-click sends changes faster than they
+    save. They go one after another, merged, so the file ends with the
+    last one (the player answers requests side by side, so two in flight
+    could land in the wrong order)."""
+    app = player[0]
+    posts = []
+    page.on("request", lambda r: posts.append(r) if r.method == "POST" and r.url.endswith("/api/prefs") else None)
+    page.evaluate("""async () => {
+      for (let s = 1; s <= 12; s++) setCrossfade(s);
+      setShuffle(true); setShuffle(false); setShuffle(true);
+      await prefSaves;
+    }""")
+    assert app.prefs() == {"crossfade": 12, "shuffle": True}
+    assert len(posts) < 15  # merged, not one each
+
+
+def test_catching_up_waits_for_this_windows_own_changes(page, player):
+    """Coming back to a window just after changing something there: the
+    catch-up reads after the change is saved, so it doesn't undo it."""
+    app = player[0]
+    page.evaluate("""() => {
+      const real = api;
+      api = (path, body, opts) => body
+        ? new Promise((r) => setTimeout(r, 400)).then(() => real(path, body, opts))
+        : real(path, body, opts);
+    }""")
+    page.locator("#btn-shuffle").click()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => !catchingUp", polling=50)
+    page.wait_for_timeout(200)
+    assert page.evaluate("S.shuffle") is True
+    assert app.prefs()["shuffle"] is True
+
+
+def test_catching_up_leaves_something_being_typed(page, player):
+    """Settings showing with a folder's path half-typed: a change from
+    another window still applies, but the page isn't redrawn under the
+    typing."""
+    app = player[0]
+    open_settings(page, "music")
+    page.get_by_text("Type or paste a path instead").click()
+    field = page.get_by_label("Path to a folder of music", exact=True)
+    field.fill("/Users/me/Mus")
+    app.set_prefs({"crossfade": 7})
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => X.secs === 7")
+    page.wait_for_timeout(100)
+    assert field.input_value() == "/Users/me/Mus"
+    # With nothing typed, the page shows the change.
+    open_settings(page, "playback")
+    app.set_prefs({"crossfade": 2})
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => document.querySelector('output[for=crossfade]').textContent === '2 s'")
+
+
+
+def test_a_change_just_before_closing_is_kept(browser, player):
+    """Closing the window straight after a change (shuffle, then quit):
+    the save carries on, so the settings file has it next time."""
+    app, url, _ = player
+    ctx, pg, errors = _open(browser, url)
+    # The first save is slow, so the second is still waiting behind it
+    # when the window closes.
+    real, calls = app.set_prefs, []
+
+    def slow_first(changes):
+        calls.append(changes)
+        if len(calls) == 1:
+            time.sleep(0.4)
+        return real(changes)
+
+    app.set_prefs = slow_first
+    pg.evaluate("setCrossfade(3); setShuffle(true)")
+    pg.wait_for_timeout(50)  # the first is on its way
+    pg.close(run_before_unload=False)
+    ctx.close()
+    deadline = time.time() + 5
+    while app.prefs() != {"crossfade": 3, "shuffle": True} and time.time() < deadline:
+        time.sleep(0.05)
+    assert app.prefs() == {"crossfade": 3, "shuffle": True}
+    assert not errors, errors

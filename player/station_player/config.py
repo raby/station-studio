@@ -168,7 +168,6 @@ PREF_CHOICES = {
     "repeat": ("off", "all", "one"),
 }
 PREF_SWITCHES = ("levelling", "shuffle")
-PREF_KEYS = ("crossfade", *PREF_SWITCHES, *PREF_CHOICES)
 
 
 def _one_pref(key: str, value):
