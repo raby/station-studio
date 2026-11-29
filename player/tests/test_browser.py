@@ -2581,3 +2581,37 @@ def test_a_change_never_saved_moves_across_at_the_next_start(browser, player):
     finally:
         ctx.close()
     assert not errors, errors
+
+
+def test_a_failed_move_at_start_keeps_this_browsers_newer_value(browser, player):
+    """At start, this browser's unsaved shuffle should go to the settings
+    file, but the file can't be written: the window goes by its own copy
+    (not the file's older one), keeps it in this browser, and saves it
+    once the player can."""
+    app, url, _ = player
+    app.set_prefs({"shuffle": False})
+    restore = _failing_saves(app)
+    ctx, pg, errors = _open(browser, url, {"shuffle": "1", "prefs-unsaved": '["shuffle"]'})
+    try:
+        assert pg.evaluate("S.shuffle") is True
+        assert pg.evaluate("localStorage.getItem('sp.shuffle')") == "1"
+        assert app.prefs()["shuffle"] is False
+        restore()
+        pg.evaluate("window.dispatchEvent(new Event('focus'))")
+        deadline = time.time() + 5
+        while app.prefs()["shuffle"] is not True and time.time() < deadline:
+            time.sleep(0.05)
+        assert app.prefs()["shuffle"] is True
+        assert pg.evaluate("store('prefs-unsaved')") == "[]"
+    finally:
+        ctx.close()
+    assert not errors, errors
+
+
+def test_catching_up_shows_a_new_start_page(page, player):
+    app = player[0]
+    open_settings(page, "app")
+    assert page.locator("#start-page").input_value() == "radio"
+    app.set_prefs({"start_page": "home"})
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => document.querySelector('#start-page').value === 'home'")

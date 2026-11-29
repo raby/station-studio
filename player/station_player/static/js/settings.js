@@ -497,7 +497,14 @@ async function moveLocalPrefs() {
   try {
     S.lib.config.prefs = (await api("/api/prefs", move, { quiet: true })).prefs;
     markUnconfirmed(Object.keys(move), false);
-  } catch { /* kept here; tried again next start */ }
+  } catch {
+    // Not saved: this window goes by its own copy (applyPrefs would
+    // otherwise put the file's older ones over it, here and in this
+    // browser), and they're queued for the next save or catch-up.
+    S.lib.config.prefs = { ...have, ...move };
+    Object.assign(unsavedPrefs, move);
+    markUnconfirmed(Object.keys(move), true);
+  }
 }
 
 // Another window (the Mac window, a browser tab) may have changed them:
@@ -519,8 +526,11 @@ async function catchUpPrefs() {
   }
   // One still not saved stays as this window has it.
   for (const k of Object.keys(unsavedPrefs)) delete prefs[k];
+  const before = S.lib.config.prefs || {};
   S.lib.config.prefs = { ...prefs, ...unsavedPrefs };
-  const changed = applyPrefs(prefs);
+  // The start page has no state of its own to change: Settings › App
+  // shows it from the prefs.
+  const changed = applyPrefs(prefs) || ("start_page" in prefs && prefs.start_page !== before.start_page);
   // A page showing them now shows the new ones: not mid-edit of an
   // alarm, nor with something typed on it that a redraw would lose.
   const showing = S.view.type === "settings" || (S.view.type === "clock" && !C.editing);
