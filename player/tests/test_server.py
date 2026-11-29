@@ -915,3 +915,68 @@ def test_studio_tools_are_on_for_people_who_make_a_station(tmp_path, monkeypatch
     app.library.tracks["t1"] = type("T", (), {"name": "N", "artist": "", "album": "", "duration_ms": 1, "path": None})()
     app.played("t1", 1.7e12, 60)
     assert added == []
+
+
+# ---- settings kept with the player (crossfade, levelling, ...) --------------
+
+def test_clean_prefs_checks_each_setting():
+    from station_player.config import clean_prefs
+
+    good = {"crossfade": 6, "levelling": True, "clock_face": "analogue",
+            "start_page": "home", "shuffle": False, "repeat": "one"}
+    assert clean_prefs(good) == good
+    assert clean_prefs({"crossfade": 2.5}) == {"crossfade": 2.5}
+    assert clean_prefs({"crossfade": 4.0}) == {"crossfade": 4}
+    for bad in ({"crossfade": 13}, {"crossfade": -1}, {"crossfade": True}, {"crossfade": "6"},
+                {"levelling": "yes"}, {"clock_face": "sundial"}, {"start_page": "settings"},
+                {"repeat": "twice"}, {"volume": 0.5}, ["shuffle"]):
+        with pytest.raises(ValueError):
+            clean_prefs(bad)
+    # Reading the settings file: what's wrong goes, the rest stays.
+    assert clean_prefs({"crossfade": 99, "shuffle": True, "volume": 1}, strict=False) == {"shuffle": True}
+    assert clean_prefs("nope", strict=False) == {}
+
+
+def test_prefs_in_the_settings_file_survive_and_bad_ones_are_dropped(tmp_path):
+    home = tmp_path / "player-home"
+    home.mkdir()
+    (home / "config.json").write_text(json.dumps({
+        "prefs": {"crossfade": 4, "repeat": "all", "clock_face": "sundial"},
+    }))
+    store = ConfigStore()
+    assert store.config.prefs == {"crossfade": 4, "repeat": "all"}
+    store.config.prefs["shuffle"] = True
+    store.save()
+    assert ConfigStore().config.prefs == {"crossfade": 4, "repeat": "all", "shuffle": True}
+    assert Config().prefs == {}
+
+
+def test_prefs_api_sets_some_keeps_the_rest_and_saves(running):
+    app, port, _song, tmp_path = running
+    H = {"X-Station-Player": "1"}
+    resp, body = request(port, "GET", "/api/prefs")
+    assert resp.status == 200 and json.loads(body) == {"prefs": {}}
+
+    resp, body = request(port, "POST", "/api/prefs", {"crossfade": 5, "shuffle": True}, H)
+    assert resp.status == 200, body
+    assert json.loads(body) == {"prefs": {"crossfade": 5, "shuffle": True}}
+    resp, body = request(port, "POST", "/api/prefs", {"repeat": "one"}, H)
+    assert json.loads(body)["prefs"] == {"crossfade": 5, "shuffle": True, "repeat": "one"}
+
+    # Kept in the settings file, and in the page's state.
+    saved = json.loads((tmp_path / "player-home" / "config.json").read_text())
+    assert saved["prefs"] == {"crossfade": 5, "shuffle": True, "repeat": "one"}
+    state = json.loads(request(port, "GET", "/api/state")[1])
+    assert state["config"]["prefs"]["repeat"] == "one"
+
+    # One bad value: nothing changes, and it says why.
+    resp, body = request(port, "POST", "/api/prefs", {"shuffle": False, "crossfade": 30}, H)
+    assert resp.status == 400
+    assert "0 to 12" in json.loads(body)["error"]
+    assert app.prefs() == {"crossfade": 5, "shuffle": True, "repeat": "one"}
+
+
+def test_prefs_api_needs_the_players_header(running):
+    _app, port, _song, _tmp = running
+    resp, _ = request(port, "POST", "/api/prefs", {"shuffle": True})
+    assert resp.status == 403

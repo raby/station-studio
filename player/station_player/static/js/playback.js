@@ -342,9 +342,9 @@ function applyFade() {
   });
 }
 
-function setCrossfade(secs) {
+function setCrossfade(secs, { save = true } = {}) {
   X.secs = Math.max(0, Math.min(MAX_CROSSFADE, secs));
-  store("crossfade", String(X.secs));
+  if (save) savePref("crossfade", X.secs);
 }
 
 // Radio plays through the player's relay, which reads the song titles

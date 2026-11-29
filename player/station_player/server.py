@@ -36,7 +36,7 @@ from station_player import __version__, loudness, myplaylists, pagescript, picks
 from station_appkit import report as problem_report
 from station_appkit.selfupdate import install_kind
 
-from station_player.config import MAX_RECENT, clean_alarm, clean_alarms, clean_tags
+from station_player.config import MAX_RECENT, clean_alarm, clean_alarms, clean_prefs, clean_tags
 from station_player.directory import Directory, DirectoryError
 from station_player.httperrors import closing_errors
 from station_player.logos import FEED_NAME as FEED_LOGO_NAME
@@ -1047,6 +1047,20 @@ class PlayerApp:
         with self._change(rescan=False) as cfg:
             cfg.own_window = on
 
+    def prefs(self) -> dict:
+        """Crossfade, levelling, clock face, start page, shuffle and
+        repeat: the ones that have been set (config.clean_prefs)."""
+        with self._lock:
+            return dict(self.store.config.prefs)
+
+    def set_prefs(self, changes) -> dict:
+        """Set some of the preferences; the others are kept. All checked
+        first, so a bad one changes nothing."""
+        clean = clean_prefs(changes)
+        with self._change(rescan=False) as cfg:
+            cfg.prefs = {**cfg.prefs, **clean}
+        return self.prefs()
+
     def set_check_updates(self, on: bool) -> None:
         with self._change(rescan=False) as cfg:
             cfg.check_updates = on
@@ -1530,6 +1544,8 @@ def make_handler(app: PlayerApp):
             path = urlparse(self.path).path
             if path == "/api/state":
                 return self._send_json(app.state())
+            if path == "/api/prefs":  # light: no library, for a window catching up with another
+                return self._send_json({"prefs": app.prefs()})
             if path == "/api/ping":  # the Mac app's window checking the player is still there
                 return self._send_json({"version": __version__})
             if path == "/api/picks":
@@ -1917,6 +1933,8 @@ def make_handler(app: PlayerApp):
                         app.set_alarms(data["alarms"])
                     elif "alarm" in data:
                         app.set_alarm(data["alarm"])
+                elif path == "/api/prefs":
+                    return self._send_json({"prefs": app.set_prefs(data)})
                 elif path == "/api/alarm/snooze":
                     minutes = data.get("minutes", PlayerApp.SNOOZE_MINUTES)
                     try:

@@ -2336,3 +2336,282 @@ def test_plain_player_hides_the_studio_tools(page, player):
     page.evaluate("api('/api/settings', { studio: false }).then(loadState).then(renderView)")
     sync_api.expect(page.locator(".view-head h1, .radio-head h1").first).to_be_visible()
     page.wait_for_function("() => S.view.type === 'radio'")
+
+
+# ---- settings kept with the player, not the browser -------------------------
+# Each browser context has its own storage, as the Mac window and a
+# browser tab do, and a new one is browser data cleared.
+
+def _open(browser, url, local=None):
+    ctx = browser.new_context()
+    pg = ctx.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    if local:
+        pg.add_init_script("(() => { if (!sessionStorage.getItem('seeded')) { "
+                           + "".join(f"localStorage.setItem('sp.{k}', {json.dumps(v)});" for k, v in local.items())
+                           + " sessionStorage.setItem('seeded', '1'); } })()")
+    pg.goto(url)
+    pg.wait_for_function("() => S.lib && launch.ready")
+    return ctx, pg, errors
+
+
+def test_settings_are_kept_in_the_players_settings_file(page, player):
+    app = player[0]
+    open_settings(page, "playback")
+    page.locator("#crossfade").focus()
+    for _ in range(3):
+        page.keyboard.press("ArrowRight")
+    page.get_by_label("Even out the volume between tracks").check()
+    open_settings(page, "app")
+    page.locator("#start-page").select_option("home")
+    page.locator("#btn-shuffle").click()
+    page.locator("#btn-repeat").click()
+    page.locator(".nav-item[data-view=clock]").click()
+    page.get_by_role("button", name="Clock face").click()
+    want = {"crossfade": 3, "levelling": True, "start_page": "home",
+            "shuffle": True, "repeat": "all", "clock_face": "analogue"}
+    deadline = time.time() + 5
+    while app.prefs() != want and time.time() < deadline:
+        time.sleep(0.05)
+    assert app.prefs() == want
+    saved = json.loads((player[2] / "home" / "config.json").read_text())
+    assert saved["prefs"] == want
+
+
+def test_another_window_has_the_same_settings(browser, player):
+    """The Mac window and a browser tab (or a browser whose data was
+    cleared) start with the settings the player keeps."""
+    app, url, _ = player
+    app.set_prefs({"crossfade": 5, "levelling": True, "start_page": "home",
+                   "shuffle": True, "repeat": "one", "clock_face": "analogue"})
+    ctx, pg, errors = _open(browser, url)
+    try:
+        assert pg.evaluate("S.view.type") == "home"  # its start page
+        assert pg.evaluate("[X.secs, L.on, S.shuffle, S.repeat, C.face]") == [5, True, True, "one", "analogue"]
+        assert pg.locator("#btn-shuffle").get_attribute("aria-pressed") == "true"
+        # This browser's copy follows the player's.
+        assert pg.evaluate("localStorage.getItem('sp.repeat')") == "one"
+    finally:
+        ctx.close()
+    assert not errors, errors
+
+
+def test_a_window_catches_up_when_it_comes_back(browser, player):
+    app, url, _ = player
+    ctx_a, a, errors_a = _open(browser, url)
+    ctx_b, b, errors_b = _open(browser, url)
+    try:
+        a.locator("#btn-shuffle").click()
+        open_settings(a, "playback")
+        a.locator("#crossfade").focus()
+        a.keyboard.press("ArrowRight")
+        deadline = time.time() + 5
+        while app.prefs() != {"shuffle": True, "crossfade": 1} and time.time() < deadline:
+            time.sleep(0.05)
+        assert b.evaluate("[S.shuffle, X.secs]") == [False, 0]
+        b.evaluate("window.dispatchEvent(new Event('focus'))")
+        b.wait_for_function("() => S.shuffle && X.secs === 1")
+        assert b.locator("#btn-shuffle").get_attribute("aria-pressed") == "true"
+    finally:
+        ctx_a.close()
+        ctx_b.close()
+    assert not errors_a and not errors_b, errors_a + errors_b
+
+
+def test_settings_from_before_move_into_the_settings_file_once(browser, player):
+    """Settings from an older version, kept in a browser only, move to the
+    player's settings file; a second window's older ones don't overwrite
+    them, and what that file didn't have yet is filled in."""
+    app, url, _ = player
+    ctx_a, a, errors_a = _open(browser, url, {"crossfade": "4", "shuffle": "1", "clock-face": "analogue"})
+    try:
+        assert app.prefs() == {"crossfade": 4, "shuffle": True, "clock_face": "analogue"}
+        assert a.evaluate("[X.secs, S.shuffle, C.face]") == [4, True, "analogue"]
+    finally:
+        ctx_a.close()
+    ctx_b, b, errors_b = _open(browser, url, {"crossfade": "9", "repeat": "all"})
+    try:
+        assert app.prefs() == {"crossfade": 4, "shuffle": True, "clock_face": "analogue", "repeat": "all"}
+        assert b.evaluate("[X.secs, S.shuffle, S.repeat]") == [4, True, "all"]
+    finally:
+        ctx_b.close()
+    assert not errors_a and not errors_b, errors_a + errors_b
+
+
+def test_quick_changes_keep_the_last_one(page, player):
+    """A dragged slider or a double-click sends changes faster than they
+    save. They go one after another, merged, so the file ends with the
+    last one (the player answers requests side by side, so two in flight
+    could land in the wrong order)."""
+    app = player[0]
+    posts = []
+    page.on("request", lambda r: posts.append(r) if r.method == "POST" and r.url.endswith("/api/prefs") else None)
+    page.evaluate("""async () => {
+      for (let s = 1; s <= 12; s++) setCrossfade(s);
+      setShuffle(true); setShuffle(false); setShuffle(true);
+      await prefSaves;
+    }""")
+    assert app.prefs() == {"crossfade": 12, "shuffle": True}
+    assert len(posts) < 15  # merged, not one each
+
+
+def test_catching_up_waits_for_this_windows_own_changes(page, player):
+    """Coming back to a window just after changing something there: the
+    catch-up reads after the change is saved, so it doesn't undo it."""
+    app = player[0]
+    page.evaluate("""() => {
+      const real = api;
+      api = (path, body, opts) => body
+        ? new Promise((r) => setTimeout(r, 400)).then(() => real(path, body, opts))
+        : real(path, body, opts);
+    }""")
+    page.locator("#btn-shuffle").click()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => !catchingUp", polling=50)
+    page.wait_for_timeout(200)
+    assert page.evaluate("S.shuffle") is True
+    assert app.prefs()["shuffle"] is True
+
+
+def test_catching_up_leaves_something_being_typed(page, player):
+    """Settings showing with a folder's path half-typed: a change from
+    another window still applies, but the page isn't redrawn under the
+    typing."""
+    app = player[0]
+    open_settings(page, "music")
+    page.get_by_text("Type or paste a path instead").click()
+    field = page.get_by_label("Path to a folder of music", exact=True)
+    field.fill("/Users/me/Mus")
+    app.set_prefs({"crossfade": 7})
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => X.secs === 7")
+    page.wait_for_timeout(100)
+    assert field.input_value() == "/Users/me/Mus"
+    # With nothing typed, the page shows the change.
+    open_settings(page, "playback")
+    app.set_prefs({"crossfade": 2})
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => document.querySelector('output[for=crossfade]').textContent === '2 s'")
+
+
+
+def test_a_change_just_before_closing_is_kept(browser, player):
+    """Closing the window straight after a change (shuffle, then quit):
+    the save carries on, so the settings file has it next time."""
+    app, url, _ = player
+    ctx, pg, errors = _open(browser, url)
+    # The first save is slow, so the second is still waiting behind it
+    # when the window closes.
+    real, calls = app.set_prefs, []
+
+    def slow_first(changes):
+        calls.append(changes)
+        if len(calls) == 1:
+            time.sleep(0.4)
+        return real(changes)
+
+    app.set_prefs = slow_first
+    pg.evaluate("setCrossfade(3); setShuffle(true)")
+    pg.wait_for_timeout(50)  # the first is on its way
+    pg.close(run_before_unload=False)
+    ctx.close()
+    deadline = time.time() + 5
+    while app.prefs() != {"crossfade": 3, "shuffle": True} and time.time() < deadline:
+        time.sleep(0.05)
+    assert app.prefs() == {"crossfade": 3, "shuffle": True}
+    assert not errors, errors
+
+
+def _failing_saves(app):
+    """The settings file can't be written until the returned function is
+    called (a full disk, the player quitting)."""
+    real = app.set_prefs
+
+    def fail(changes):
+        raise OSError("disk full")
+
+    app.set_prefs = fail
+    return lambda: setattr(app, "set_prefs", real)
+
+
+def test_a_failed_save_is_kept_and_tried_again(page, player):
+    """The window keeps its change through a catch-up (which would
+    otherwise read the file's older value back), and it's saved once
+    the player can."""
+    app = player[0]
+    app.set_prefs({"shuffle": False})
+    restore = _failing_saves(app)
+    page.locator("#btn-shuffle").click()
+    sync_api.expect(page.locator(".toast.error").last).to_contain_text("Couldn't keep that setting")
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => !catchingUp", polling=50)
+    page.wait_for_timeout(100)
+    assert page.evaluate("S.shuffle") is True
+    assert app.prefs()["shuffle"] is False
+    restore()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    deadline = time.time() + 5
+    while app.prefs()["shuffle"] is not True and time.time() < deadline:
+        time.sleep(0.05)
+    assert app.prefs()["shuffle"] is True
+    assert page.evaluate("store('prefs-unsaved')") == "[]"
+
+
+def test_a_change_never_saved_moves_across_at_the_next_start(browser, player):
+    """Shuffle, then quit while the player can't save it (on a Mac,
+    quitting stops the player as the window closes): next start, this
+    browser's newer value goes to the settings file, though it has one."""
+    app, url, _ = player
+    app.set_prefs({"shuffle": False, "repeat": "off"})
+    ctx, pg, errors = _open(browser, url)
+    try:
+        restore = _failing_saves(app)
+        pg.locator("#btn-shuffle").click()
+        sync_api.expect(pg.locator(".toast.error").last).to_be_visible()
+        pg.close(run_before_unload=False)
+        restore()
+        assert app.prefs()["shuffle"] is False
+        again = ctx.new_page()
+        again.on("pageerror", lambda e: errors.append(str(e)))
+        again.goto(url)
+        again.wait_for_function("() => S.lib && launch.ready")
+        assert again.evaluate("S.shuffle") is True
+        assert app.prefs() == {"shuffle": True, "repeat": "off"}
+    finally:
+        ctx.close()
+    assert not errors, errors
+
+
+def test_a_failed_move_at_start_keeps_this_browsers_newer_value(browser, player):
+    """At start, this browser's unsaved shuffle should go to the settings
+    file, but the file can't be written: the window goes by its own copy
+    (not the file's older one), keeps it in this browser, and saves it
+    once the player can."""
+    app, url, _ = player
+    app.set_prefs({"shuffle": False})
+    restore = _failing_saves(app)
+    ctx, pg, errors = _open(browser, url, {"shuffle": "1", "prefs-unsaved": '["shuffle"]'})
+    try:
+        assert pg.evaluate("S.shuffle") is True
+        assert pg.evaluate("localStorage.getItem('sp.shuffle')") == "1"
+        assert app.prefs()["shuffle"] is False
+        restore()
+        pg.evaluate("window.dispatchEvent(new Event('focus'))")
+        deadline = time.time() + 5
+        while app.prefs()["shuffle"] is not True and time.time() < deadline:
+            time.sleep(0.05)
+        assert app.prefs()["shuffle"] is True
+        assert pg.evaluate("store('prefs-unsaved')") == "[]"
+    finally:
+        ctx.close()
+    assert not errors, errors
+
+
+def test_catching_up_shows_a_new_start_page(page, player):
+    app = player[0]
+    open_settings(page, "app")
+    assert page.locator("#start-page").input_value() == "radio"
+    app.set_prefs({"start_page": "home"})
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => document.querySelector('#start-page').value === 'home'")

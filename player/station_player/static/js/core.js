@@ -153,6 +153,87 @@ function store(key, value) {
   } catch { return null; }
 }
 
+// ---------- settings kept with the player ------------------------------
+// Crossfade, volume levelling, the clock face, the start page, shuffle
+// and repeat are kept in the player's settings file (/api/prefs), so its
+// own window and a browser tab share them and clearing browser data
+// doesn't lose them. This browser's storage keeps a copy under its old
+// names, for the moment before the file's are in (applyPrefs, settings.js);
+// values from before the file had them move across once (moveLocalPrefs).
+const PREFS = {
+  crossfade: { local: "crossfade", read: (v) => Number(v) || 0, write: String },
+  levelling: { local: "level", read: (v) => v === "1", write: (on) => (on ? "1" : "0") },
+  clock_face: { local: "clock-face", read: (v) => (v === "analogue" ? "analogue" : "digital"), write: String },
+  start_page: { local: "start-page", read: (v) => (v === "home" ? "home" : "radio"), write: String },
+  shuffle: { local: "shuffle", read: (v) => v === "1", write: (on) => (on ? "1" : "0") },
+  repeat: { local: "repeat", read: (v) => (["all", "one"].includes(v) ? v : "off"), write: String },
+};
+
+// Keep one preference: this browser's copy now, the settings file in the
+// background (a failure says so, and the copy still holds here).
+//
+// Saves go one after another, each taking everything changed since the
+// last: the player answers requests side by side, so two in flight (a
+// dragged slider, a double-click on shuffle) could otherwise land in
+// the wrong order and keep the older value. catchUpPrefs waits for them.
+//
+// A save that fails (the player quitting as the window closes, a full
+// disk) goes back in the queue for the next save or catch-up, and its
+// settings stay marked here ("prefs-unsaved") until one gets through:
+// marked ones move across at the next start even though the settings
+// file has a value (moveLocalPrefs), since this browser's is newer.
+const unsavedPrefs = {};
+let prefSaves = Promise.resolve();
+
+function unconfirmedPrefs() {
+  try {
+    const keys = JSON.parse(store("prefs-unsaved") || "[]");
+    return new Set(Array.isArray(keys) ? keys.filter((k) => k in PREFS) : []);
+  } catch {
+    return new Set();
+  }
+}
+function markUnconfirmed(keys, on) {
+  const set = unconfirmedPrefs();
+  for (const k of keys) on ? set.add(k) : set.delete(k);
+  store("prefs-unsaved", JSON.stringify([...set]));
+}
+
+function savePref(key, value) {
+  store(PREFS[key].local, PREFS[key].write(value));
+  if (S.lib?.config) S.lib.config.prefs = { ...(S.lib.config.prefs || {}), [key]: value };
+  unsavedPrefs[key] = value;
+  markUnconfirmed([key], true);
+  return flushPrefs();
+}
+
+// Send what's waiting, after any save already on its way.
+function flushPrefs({ quietly = false } = {}) {
+  prefSaves = prefSaves.then(async () => {
+    const changes = { ...unsavedPrefs };
+    const keys = Object.keys(changes);
+    if (!keys.length) return;  // an earlier save took these
+    for (const k of keys) delete unsavedPrefs[k];
+    try {
+      await api("/api/prefs", changes, { quiet: true, keepalive: true });
+      markUnconfirmed(keys.filter((k) => !(k in unsavedPrefs)), false);
+    } catch (err) {
+      // Back in the queue, unless changed again since (that's newer).
+      for (const k of keys) if (!(k in unsavedPrefs)) unsavedPrefs[k] = changes[k];
+      if (!quietly) toast(`Couldn't keep that setting: ${err.message}`, { error: true });
+    }
+  });
+  return prefSaves;
+}
+
+// Closing the window with a change still waiting behind a save: send it
+// now (keepalive carries it past the close). Its settings stay marked
+// until a later start confirms them.
+window.addEventListener("pagehide", () => {
+  if (!Object.keys(unsavedPrefs).length) return;
+  api("/api/prefs", { ...unsavedPrefs }, { quiet: true, keepalive: true }).catch(() => {});
+});
+
 let pending = 0;
 
 function setBusy(delta) {
@@ -172,11 +253,14 @@ function announce(text) {
 }
 
 // `quiet` is for background calls, which shouldn't show "Updating library…".
-async function api(path, body, { quiet = false } = {}) {
+// keepalive: the request carries on if the window closes (a setting
+// changed just before quitting).
+async function api(path, body, { quiet = false, keepalive = false } = {}) {
   const opts = body === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Station-Player": "1" },
     body: JSON.stringify(body),
+    keepalive,
   };
   // Settings changes rescan the library, which can take a while.
   const busy = body !== undefined && !quiet;
@@ -265,6 +349,7 @@ const S = {
   radioSrc: null,        // relay through the player, or the URL itself
   radioTitle: null,      // song the station says is playing
   reconnects: [],        // times the radio dropped and was reconnected
+  // This browser's copies until the settings file's are in (applyPrefs).
   shuffle: store("shuffle") === "1",
   repeat: store("repeat") || "off", // off | all | one
 };

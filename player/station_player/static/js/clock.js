@@ -216,7 +216,7 @@ function clockView() {
   const adding = C.editing === "new";
   const faceButton = (face, label) => el("button", {
     type: "button", class: "seg", "aria-pressed": String(C.face === face),
-    onclick: () => { C.face = face; store("clock-face", face); renderView(); refocus(`#view .seg[aria-pressed="true"]`); },
+    onclick: () => { C.face = face; savePref("clock_face", face); renderView(); refocus(`#view .seg[aria-pressed="true"]`); },
   }, label);
   const blank = { id: "", on: true, time: "07:00", label: "", days: [0, 1, 2, 3, 4], date: "", action: "alarm", source: null };
   queueMicrotask(tickClocks);
