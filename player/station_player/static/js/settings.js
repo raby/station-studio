@@ -483,16 +483,20 @@ function applyPrefs(prefs) {
 // Settings from before they were kept in the settings file live only in
 // this browser: the ones the file doesn't have yet move across, once.
 // (A window that has already moved its own leaves the file's alone.)
+// Also any this browser changed but never heard were saved (savePref):
+// its copy is the newer one.
 async function moveLocalPrefs() {
   const have = S.lib.config.prefs || {};
+  const unconfirmed = unconfirmedPrefs();
   const move = {};
   for (const [key, p] of Object.entries(PREFS)) {
     const local = store(p.local);
-    if (!(key in have) && local !== null) move[key] = p.read(local);
+    if ((!(key in have) || unconfirmed.has(key)) && local !== null) move[key] = p.read(local);
   }
   if (!Object.keys(move).length) return;
   try {
     S.lib.config.prefs = (await api("/api/prefs", move, { quiet: true })).prefs;
+    markUnconfirmed(Object.keys(move), false);
   } catch { /* kept here; tried again next start */ }
 }
 
@@ -504,15 +508,18 @@ async function catchUpPrefs() {
   catchingUp = true;
   let prefs;
   try {
-    // This window's own changes first, or the read could undo them.
-    await prefSaves;
+    // This window's own changes first (and any that failed, again), or
+    // the read could undo them.
+    await flushPrefs({ quietly: true });
     ({ prefs } = await api("/api/prefs"));
   } catch {
     return;
   } finally {
     catchingUp = false;
   }
-  S.lib.config.prefs = prefs;
+  // One still not saved stays as this window has it.
+  for (const k of Object.keys(unsavedPrefs)) delete prefs[k];
+  S.lib.config.prefs = { ...prefs, ...unsavedPrefs };
   const changed = applyPrefs(prefs);
   // A page showing them now shows the new ones: not mid-edit of an
   // alarm, nor with something typed on it that a redraw would lose.

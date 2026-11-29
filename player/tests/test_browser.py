@@ -2521,3 +2521,63 @@ def test_a_change_just_before_closing_is_kept(browser, player):
         time.sleep(0.05)
     assert app.prefs() == {"crossfade": 3, "shuffle": True}
     assert not errors, errors
+
+
+def _failing_saves(app):
+    """The settings file can't be written until the returned function is
+    called (a full disk, the player quitting)."""
+    real = app.set_prefs
+
+    def fail(changes):
+        raise OSError("disk full")
+
+    app.set_prefs = fail
+    return lambda: setattr(app, "set_prefs", real)
+
+
+def test_a_failed_save_is_kept_and_tried_again(page, player):
+    """The window keeps its change through a catch-up (which would
+    otherwise read the file's older value back), and it's saved once
+    the player can."""
+    app = player[0]
+    app.set_prefs({"shuffle": False})
+    restore = _failing_saves(app)
+    page.locator("#btn-shuffle").click()
+    sync_api.expect(page.locator(".toast.error").last).to_contain_text("Couldn't keep that setting")
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => !catchingUp", polling=50)
+    page.wait_for_timeout(100)
+    assert page.evaluate("S.shuffle") is True
+    assert app.prefs()["shuffle"] is False
+    restore()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    deadline = time.time() + 5
+    while app.prefs()["shuffle"] is not True and time.time() < deadline:
+        time.sleep(0.05)
+    assert app.prefs()["shuffle"] is True
+    assert page.evaluate("store('prefs-unsaved')") == "[]"
+
+
+def test_a_change_never_saved_moves_across_at_the_next_start(browser, player):
+    """Shuffle, then quit while the player can't save it (on a Mac,
+    quitting stops the player as the window closes): next start, this
+    browser's newer value goes to the settings file, though it has one."""
+    app, url, _ = player
+    app.set_prefs({"shuffle": False, "repeat": "off"})
+    ctx, pg, errors = _open(browser, url)
+    try:
+        restore = _failing_saves(app)
+        pg.locator("#btn-shuffle").click()
+        sync_api.expect(pg.locator(".toast.error").last).to_be_visible()
+        pg.close(run_before_unload=False)
+        restore()
+        assert app.prefs()["shuffle"] is False
+        again = ctx.new_page()
+        again.on("pageerror", lambda e: errors.append(str(e)))
+        again.goto(url)
+        again.wait_for_function("() => S.lib && launch.ready")
+        assert again.evaluate("S.shuffle") is True
+        assert app.prefs() == {"shuffle": True, "repeat": "off"}
+    finally:
+        ctx.close()
+    assert not errors, errors

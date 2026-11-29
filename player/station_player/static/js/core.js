@@ -176,31 +176,62 @@ const PREFS = {
 // last: the player answers requests side by side, so two in flight (a
 // dragged slider, a double-click on shuffle) could otherwise land in
 // the wrong order and keep the older value. catchUpPrefs waits for them.
+//
+// A save that fails (the player quitting as the window closes, a full
+// disk) goes back in the queue for the next save or catch-up, and its
+// settings stay marked here ("prefs-unsaved") until one gets through:
+// marked ones move across at the next start even though the settings
+// file has a value (moveLocalPrefs), since this browser's is newer.
 const unsavedPrefs = {};
 let prefSaves = Promise.resolve();
+
+function unconfirmedPrefs() {
+  try {
+    const keys = JSON.parse(store("prefs-unsaved") || "[]");
+    return new Set(Array.isArray(keys) ? keys.filter((k) => k in PREFS) : []);
+  } catch {
+    return new Set();
+  }
+}
+function markUnconfirmed(keys, on) {
+  const set = unconfirmedPrefs();
+  for (const k of keys) on ? set.add(k) : set.delete(k);
+  store("prefs-unsaved", JSON.stringify([...set]));
+}
+
 function savePref(key, value) {
   store(PREFS[key].local, PREFS[key].write(value));
   if (S.lib?.config) S.lib.config.prefs = { ...(S.lib.config.prefs || {}), [key]: value };
   unsavedPrefs[key] = value;
+  markUnconfirmed([key], true);
+  return flushPrefs();
+}
+
+// Send what's waiting, after any save already on its way.
+function flushPrefs({ quietly = false } = {}) {
   prefSaves = prefSaves.then(async () => {
     const changes = { ...unsavedPrefs };
-    if (!Object.keys(changes).length) return;  // an earlier save took these
-    for (const k of Object.keys(changes)) delete unsavedPrefs[k];
+    const keys = Object.keys(changes);
+    if (!keys.length) return;  // an earlier save took these
+    for (const k of keys) delete unsavedPrefs[k];
     try {
       await api("/api/prefs", changes, { quiet: true, keepalive: true });
+      markUnconfirmed(keys.filter((k) => !(k in unsavedPrefs)), false);
     } catch (err) {
-      toast(`Couldn't keep that setting: ${err.message}`, { error: true });
+      // Back in the queue, unless changed again since (that's newer).
+      for (const k of keys) if (!(k in unsavedPrefs)) unsavedPrefs[k] = changes[k];
+      if (!quietly) toast(`Couldn't keep that setting: ${err.message}`, { error: true });
     }
   });
   return prefSaves;
 }
+
 // Closing the window with a change still waiting behind a save: send it
-// now, or the settings file keeps the older value (and, next start, wins
-// over this browser's newer copy).
+// now (keepalive carries it past the close). Its settings stay marked
+// until a later start confirms them.
 window.addEventListener("pagehide", () => {
   if (!Object.keys(unsavedPrefs).length) return;
   api("/api/prefs", { ...unsavedPrefs }, { quiet: true, keepalive: true }).catch(() => {});
-  for (const k of Object.keys(unsavedPrefs)) delete unsavedPrefs[k];
 });
 
 let pending = 0;
