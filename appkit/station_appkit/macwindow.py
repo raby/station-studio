@@ -29,7 +29,7 @@ import objc
 import WebKit
 from PyObjCTools import AppHelper
 
-from station_appkit import App
+from station_appkit import App, macmove
 from station_appkit.window import download_name, free_path
 
 BRIDGE = "stationApp"  # the page's window.webkit.messageHandlers.stationApp
@@ -140,6 +140,8 @@ class StationAppWindow(AppKit.NSObject):
         self.gone_since = None
         self.tested = False
         self.pending = None  # (call, when) for the page, once the app's page is back
+        self._mover = None
+        self.moving = False  # Move to Applications under way
         return self
 
     @objc.python_method
@@ -211,6 +213,7 @@ class StationAppWindow(AppKit.NSObject):
             None,
             item("Settings…", "openSettings:", ",", CMD, self),
             item("Check for Updates…", "openUpdates:", "", None, self),
+            *([item("Move to Applications…", "moveToApplications:", "", None, self)] if self.mover() else []),
             None,
             item(f"Hide {name}", "hide:", "h", CMD),
             item("Hide Others", "hideOtherApplications:", "h", CMD | OPT),
@@ -359,6 +362,8 @@ class StationAppWindow(AppKit.NSObject):
             app().terminate_(None)
         elif isinstance(body, str) and body.startswith("appearance:"):
             self.setAppearance(body.split(":", 1)[1])
+        elif body == "move":  # Move to Applications, in place of Update now
+            self.moveToApplications_(None)
         else:
             self.message(body)
 
@@ -565,6 +570,76 @@ class StationAppWindow(AppKit.NSObject):
                              stderr=subprocess.DEVNULL, start_new_session=True)
         self.leaving = True
         app().terminate_(None)
+
+    # ---- Move to Applications ---------------------------------------------------------
+
+    @objc.python_method
+    def mover(self):
+        """A macmove.Move when the app runs from its disk image or
+        Downloads (see macmove.py), else None."""
+        bundle = self.opts.get("bundle")
+        if not bundle:
+            return None
+        if getattr(self, "_mover", None) is None:
+            try:
+                self._mover = macmove.Move(self.APP, Path(bundle))
+            except Exception as exc:  # never stop the window over this
+                logger.warning("Couldn't tell where %s is: %s", self.APP.name, exc)
+                self._mover = False
+        return self._mover if self._mover and self._mover.place else None
+
+    def moveToApplications_(self, sender):
+        """The app menu's Move to Applications…, or the page's button:
+        asks, then (once anything the app asks before quitting is
+        answered) moves it and opens it again from Applications."""
+        mover = self.mover()
+        if mover is None or self.moving:
+            return
+        if not self.askMove(*mover.question()):
+            return
+
+        def proceed(go: bool = True):
+            if go:
+                self.moving = True
+                threading.Thread(target=self.moveNow, args=(mover,), name="move", daemon=True).start()
+
+        self.beforeQuit(proceed)
+
+    @objc.python_method
+    def askMove(self, message: str, detail: str) -> bool:
+        return macmove.ask(self.APP, message, detail)
+
+    @objc.python_method
+    def moveNow(self, mover):
+        name = self.APP.name
+        try:
+            macmove.quit_other_copies(self.APP)
+            mover.copy()
+        except macmove.MoveError as exc:
+            logger.warning("Moving %s failed: %s", name, exc)
+            self.moving = False
+            AppHelper.callAfter(macmove.tell, self.APP, f"Couldn't move {name}",
+                                f"{exc} You can quit {name}, drag it into Applications yourself "
+                                "and open it from there.")
+            return
+        except Exception as exc:
+            logger.exception("Moving %s failed", name)
+            self.moving = False
+            AppHelper.callAfter(macmove.tell, self.APP, f"Couldn't move {name}", str(exc))
+            return
+        logger.info("Moved %s to %s: opening it from there", name, mover.dest)
+        mover.reopen_after(os.getpid())
+        try:
+            self.opts["quit_server"]()
+        except Exception as exc:
+            logger.warning("Could not stop %s: %s", name, exc)
+        # Gone before the moved app opens, so it starts its own.
+        end = time.monotonic() + 20
+        while self.serverVersion() is not None and time.monotonic() < end:
+            time.sleep(0.25)
+        mover.trash_original()
+        self.stopped = True
+        AppHelper.callAfter(app().terminate_, None)
 
     # ---- quitting ----------------------------------------------------------------------
 

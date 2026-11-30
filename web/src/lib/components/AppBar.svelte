@@ -108,6 +108,10 @@
     if (next && !poll) state = next;
   }
   function onUpdate(): void {
+    if (state?.move_first) {
+      if (native) tellApp('move');
+      return;
+    }
     if (!busy && !updating) update();
   }
 
@@ -195,8 +199,21 @@
       {@const latest = state.latest}
       <span class="notice" data-testid="app-update-notice">
         Station Studio {latest} is out.
+        {#if state.move_first}
+          <span class="hint" data-testid="app-move-hint">
+            {native
+              ? "Move it into Applications first: it can't update from its disk image or Downloads."
+              : 'To update, quit Station Studio, drag it into your Applications folder and open it from there.'}
+          </span>
+        {/if}
         <span class="row">
-          <button type="button" class="btn-primary" on:click={update} disabled={busy} data-testid="app-update-now">Update now</button>
+          {#if state.move_first && native}
+            <button type="button" class="btn-primary" on:click={() => tellApp('move')} data-testid="app-move">
+              Move to Applications
+            </button>
+          {:else if !state.move_first}
+            <button type="button" class="btn-primary" on:click={update} disabled={busy} data-testid="app-update-now">Update now</button>
+          {/if}
           <button type="button" on:click={() => notNow(latest)} data-testid="app-update-later">Not now</button>
         </span>
         {#if state.latest_notes?.length}
@@ -293,6 +310,9 @@
     background: var(--danger-soft);
     border: 1px solid var(--danger);
     color: var(--danger);
+  }
+  .notice .hint {
+    font-weight: 400;
   }
   .notice .row {
     display: flex;

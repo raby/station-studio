@@ -252,8 +252,12 @@ function updateSettings() {
   return el("div", { id: "update-settings", class: "update-settings" },
     el("p", { role: "status" }, line),
     u && u.stage === "failed" ? updateFailure(u) : null,
+    S.lib.move_first ? el("p", { class: "help", id: "move-first" }, moveFirstText()) : null,
     el("div", { class: "row" },
-      latest && !busy ? el("button", {
+      S.lib.move_first && NATIVE && !busy ? el("button", {
+        type: "button", class: "btn primary", id: "btn-move", onclick: () => tellApp("move"),
+      }, "Move to Applications") : null,
+      latest && !busy && !S.lib.move_first ? el("button", {
         type: "button", class: "btn primary", id: "btn-update", onclick: () => startUpdate(latest),
       }, `Update to ${latest}`) : null,
       busy ? null : el("button", {

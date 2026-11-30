@@ -285,3 +285,108 @@ def test_the_page_sets_the_windows_appearance(mac):
     win.window.setAppearance_.assert_called_with(None)
     say("appearance:neon")  # anything else: the Mac's
     win.window.setAppearance_.assert_called_with(None)
+
+
+# ---- Move to Applications (station_appkit/macmove.py) -------------------------------
+
+def make_bundle(folder):
+    import plistlib
+    bundle = folder / "Station Test.app"
+    (bundle / "Contents").mkdir(parents=True)
+    with open(bundle / "Contents" / "Info.plist", "wb") as f:
+        plistlib.dump({"CFBundleShortVersionString": "1.2.0"}, f)
+    return bundle
+
+
+@pytest.fixture
+def downloads(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "Downloads").mkdir()
+    return tmp_path / "Downloads"
+
+
+def titles(mac):
+    return [c.args[0] for c in mac.AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_.call_args_list]
+
+
+def test_move_to_applications_is_offered_only_away_from_applications(mac, downloads, tmp_path):
+    assert window(mac).mover() is None  # not the downloaded app
+    installed = window(mac, bundle=make_bundle(tmp_path / "Applications"))
+    assert installed.mover() is None
+    installed.buildMenus()
+    assert "Move to Applications…" not in titles(mac)
+    win = window(mac, bundle=make_bundle(downloads))
+    assert win.mover().place == "your Downloads folder"
+    win.buildMenus()
+    assert "Move to Applications…" in titles(mac)
+
+
+def test_the_page_asks_for_the_move(mac):
+    win = window(mac)
+    asked = []
+    win.moveToApplications_ = lambda sender: asked.append(sender)
+    win.userContentController_didReceiveScriptMessage_(None, type("M", (), {"body": lambda self: "move"})())
+    assert asked == [None]
+
+
+class Now:
+    """threading.Thread, run there and then."""
+
+    def __init__(self, target, args=(), **kwargs):
+        self.target, self.args = target, args
+
+    def start(self):
+        self.target(*self.args)
+
+
+def test_move_asks_then_what_quitting_asks_then_moves(mac, downloads, monkeypatch):
+    win = window(mac, bundle=make_bundle(downloads))
+    moved, asked = [], []
+    monkeypatch.setattr(mac.module.threading, "Thread", Now)
+    win.moveNow = lambda mover: moved.append(mover)
+    win.askMove = lambda message, detail: asked.append(message) or False
+    win.moveToApplications_(None)
+    assert asked == ["Move Station Test to your Applications folder?"] and moved == []  # Not Now
+    win.askMove = lambda message, detail: True
+    win.beforeQuit = lambda proceed: proceed(False)  # Cancel when asked about quitting
+    win.moveToApplications_(None)
+    assert moved == [] and not win.moving
+    del win.beforeQuit
+    win.moveToApplications_(None)
+    assert moved == [win.mover()] and win.moving
+    win.moveToApplications_(None)  # once is enough
+    assert len(moved) == 1
+
+
+def test_moving_stops_the_app_and_reopens_it_from_applications(mac, downloads, tmp_path, monkeypatch):
+    stopped = []
+    win = window(mac, bundle=make_bundle(downloads), quit_server=lambda: stopped.append(1))
+    mover = win.mover()
+    events = []
+    monkeypatch.setattr(mac.module.macmove, "quit_other_copies", lambda app: events.append("others"))
+    mover.copy = lambda: events.append("copy") or tmp_path / "Applications" / "Station Test.app"
+    mover.reopen_after = lambda pid: events.append(("reopen", pid))
+    mover.trash_original = lambda: events.append("trash")
+    monkeypatch.setattr(win, "serverVersion", lambda: None)
+    win.moveNow(mover)
+    assert events == ["others", "copy", ("reopen", mac.module.os.getpid()), "trash"]
+    assert stopped == [1] and win.stopped
+    mac.AppHelper.callAfter.assert_called_with(mac.AppKit.NSApplication.sharedApplication().terminate_, None)
+
+
+def test_a_failed_move_says_so_and_leaves_the_app_running(mac, downloads, monkeypatch):
+    stopped = []
+    win = window(mac, bundle=make_bundle(downloads), quit_server=lambda: stopped.append(1))
+    mover = win.mover()
+    win.moving = True
+    monkeypatch.setattr(mac.module.macmove, "quit_other_copies", lambda app: None)
+
+    def full():
+        raise mac.module.macmove.MoveError("Couldn't copy Station Test into /Applications.")
+
+    mover.copy = full
+    win.moveNow(mover)
+    func, app, message, detail = mac.AppHelper.callAfter.call_args.args
+    assert func == mac.module.macmove.tell and message == "Couldn't move Station Test"
+    assert detail.startswith("Couldn't copy Station Test into /Applications. You can quit Station Test")
+    assert stopped == [] and not win.stopped and not win.moving

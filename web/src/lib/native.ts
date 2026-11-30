@@ -20,8 +20,9 @@ export function isNative(win: Window = window): boolean {
   return bridge(win) !== null || /StationStudioApp\//.test(win.navigator?.userAgent ?? '');
 }
 
-/** Tell the Mac app something ("show", "quit"); false outside it. */
-export function tellApp(message: 'show' | 'quit', win: Window = window): boolean {
+/** Tell the Mac app something ("show", "quit", or "move": Move to
+ *  Applications, which asks first); false outside it. */
+export function tellApp(message: 'show' | 'quit' | 'move', win: Window = window): boolean {
   const b = bridge(win);
   if (!b) return false;
   try {

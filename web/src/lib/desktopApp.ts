@@ -42,6 +42,10 @@ export interface AppState {
   browser: string | null;
   /** The downloaded Mac app, which has a window of its own (macwindow.py). */
   mac_app?: boolean;
+  /** The Mac app runs from its disk image (or macOS's copy of a download),
+   *  where Update now and start at login can't work: Move to Applications
+   *  first (station_appkit.macmove). */
+  move_first?: boolean;
   /** What shows files on this computer: "Finder", "File Explorer" or "Files". */
   file_manager?: string;
 }

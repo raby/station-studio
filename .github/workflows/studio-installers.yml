@@ -214,16 +214,50 @@ jobs:
         if: matrix.kind == 'mac'
         run: |
           set -e
-          mkdir -p build/dmg out
-          cp -R "build/dist/Station Studio.app" build/dmg/
-          ln -s /Applications build/dmg/Applications
+          mkdir -p out
+          # The app and Applications side by side, over an arrow from one to
+          # the other (packaging/dmg/settings.py).
+          python -m pip install --quiet "dmgbuild==2.0.0"
           # hdiutil sometimes finds the runner's disk busy: try again.
           for i in 1 2 3; do
-            hdiutil create -volname "Station Studio" -srcfolder build/dmg -ov -format UDZO \
-              "out/StationStudio-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg" && break
+            python -m dmgbuild -s packaging/dmg/settings.py -D app="build/dist/Station Studio.app" \
+              -D background="$PWD/packaging/dmg/background.png" "Station Studio" "out/StationStudio-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg" && break
             sleep 10
           done
           test -f "out/StationStudio-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg"
+
+      - name: open the .dmg, and Move to Applications
+        if: matrix.kind == 'mac'
+        run: |
+          set -e
+          DMG="out/StationStudio-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg"
+          MNT=$(hdiutil attach -nobrowse -readonly -noautoopen "$DMG" | awk -F'\t' '/\/Volumes\//{print $NF}')
+          echo "mounted at $MNT"; ls -la "$MNT"
+          test -d "$MNT/Station Studio.app" && test -L "$MNT/Applications"
+          test -f "$MNT/.background.tiff" || test -f "$MNT/.background.png"
+          test -f "$MNT/.DS_Store"  # where the icons go, and the background
+          # Opened from the disk image, the app moves itself into Applications
+          # (here, a folder of the test's own; the answer comes from the
+          # environment instead of the question), ejects the disk image and
+          # opens again from there (station_appkit/macmove.py).
+          APPS="$RUNNER_TEMP/Applications"
+          mkdir -p "$APPS"
+          MOVED="$APPS/Station Studio.app/Contents/MacOS/"
+          trap 'pkill -f "Station Studio.app/Contents/MacOS/" || true; hdiutil detach "$MNT" -force >/dev/null 2>&1 || true; for f in "$STATION_STUDIO_HOME/station-studio.log" "$HOME/.station-studio/station-studio.log"; do echo "--- $f"; tail -40 "$f" 2>/dev/null || true; done' EXIT
+          open --env "STATION_STUDIO_MOVE=move" --env "STATION_STUDIO_APPLICATIONS=$APPS" --env "STATION_STUDIO_HOME=$STATION_STUDIO_HOME" "$MNT/Station Studio.app"
+          for i in $(seq 1 120); do pgrep -f "$MOVED" >/dev/null && break; sleep 1; done
+          pgrep -fl "Station Studio" || true
+          pgrep -f "$MOVED" >/dev/null || { echo "the moved app didn't open"; exit 1; }
+          test "$(plutil -extract CFBundleShortVersionString raw "$APPS/Station Studio.app/Contents/Info.plist")" = "${{ steps.version.outputs.version }}"
+          if xattr -p com.apple.quarantine "$APPS/Station Studio.app" 2>/dev/null; then echo "the moved app is still quarantined"; exit 1; fi
+          for i in $(seq 1 30); do [ -d "$MNT" ] || break; sleep 1; done
+          if [ -d "$MNT" ]; then echo "the disk image wasn't ejected"; exit 1; fi
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8001/api/app >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:8001/api/app >/dev/null || { echo "the moved app's helper didn't start"; exit 1; }
+          osascript -e 'tell application id "io.github.raby.StationStudio" to quit'
+          for i in $(seq 1 30); do pgrep -f "$MOVED" >/dev/null || break; sleep 1; done
+          if pgrep -f "$MOVED" >/dev/null; then echo "the moved app didn't quit"; exit 1; fi
+          echo "Move to Applications OK"
 
       - name: make the setup .exe
         if: matrix.kind == 'windows'

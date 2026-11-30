@@ -312,20 +312,33 @@ function renderUpdate() {
     box.hidden = true;
     return;
   }
+  const move = S.state.move_first;
   box.replaceChildren(...[
     el("div", {}, `Station Server ${latest} is out.`),
+    move ? el("div", { class: "help" }, moveFirstText()) : null,
     whatsNewNotes(S.state.update_notes),
     u && u.stage === "failed" && u.version === latest ? updateFailure(u) : null,
     el("div", { class: "row" },
-      S.state.can_update
-        ? el("button", { type: "button", class: "btn small primary", onclick: () => startUpdate(latest) }, "Update now")
-        : el("a", { class: "btn small primary", href: S.state.release_page, target: "_blank", rel: "noopener" }, "Download it"),
+      move
+        ? (NATIVE ? el("button", { type: "button", class: "btn small primary", onclick: () => tellApp("move") }, "Move to Applications") : null)
+        : S.state.can_update
+          ? el("button", { type: "button", class: "btn small primary", onclick: () => startUpdate(latest) }, "Update now")
+          : el("a", { class: "btn small primary", href: S.state.release_page, target: "_blank", rel: "noopener" }, "Download it"),
       el("button", {
         type: "button", class: "btn small",
         onclick: () => { remember("dismissed-update", latest); renderUpdate(); },
       }, "Not now")),
   ].filter(Boolean));  // replaceChildren, unlike el(), would show a null
   box.hidden = false;
+}
+
+// Opened from its disk image (or macOS's copy of a download), the Mac app
+// can't update itself: it moves into Applications first (the app asks,
+// then moves and reopens; station_appkit/macmove.py).
+function moveFirstText() {
+  return NATIVE
+    ? "Move it into Applications first: it can't update from its disk image or Downloads."
+    : "To update, quit Station Server, drag it into your Applications folder and open it from there.";
 }
 
 // What the new version (and any between) changes, from its release notes:
@@ -358,6 +371,10 @@ function updateFailure(u) {
 // and the new one starts (putting the stations that were on air back on
 // air); this page waits for it and reloads into it.
 async function startUpdate(version) {
+  if (S.state?.move_first) {
+    if (NATIVE) tellApp("move");
+    return;
+  }
   const live = (S.state?.stations || []).filter((s) => s.state === "on").length;
   if (live && !confirm(`Update now? ${live === 1 ? "The station goes" : `The ${live} stations go`} off air for a moment while Station Server restarts, then back on air.`)) return;
   const from = S.state.version;
@@ -419,8 +436,12 @@ function updateSettings() {
   return el("div", { id: "update-settings", class: "update-settings" },
     el("p", { role: "status" }, line),
     u && u.stage === "failed" ? updateFailure(u) : null,
+    S.state?.move_first ? el("p", { class: "help", id: "move-first" }, moveFirstText()) : null,
     el("div", { class: "row" },
-      latest && !busy && S.state.can_update ? el("button", {
+      S.state?.move_first && NATIVE && !busy ? el("button", {
+        type: "button", class: "btn primary", id: "btn-move", onclick: () => tellApp("move"),
+      }, "Move to Applications") : null,
+      latest && !busy && S.state.can_update && !S.state.move_first ? el("button", {
         type: "button", class: "btn primary", id: "btn-update", onclick: () => startUpdate(latest),
       }, `Update to ${latest}`) : null,
       latest && !busy && !S.state.can_update

@@ -111,6 +111,34 @@ describe('Settings › App', () => {
     window.removeEventListener(UPDATE_EVENT, asked);
   });
 
+  it('run from its disk image, the Mac app offers Move to Applications in place of Update now', async () => {
+    const fetchFn = vi.fn(async () => json(appState({ latest: '1.9.0', mac_app: true, move_first: true, login: false })));
+    const postMessage = vi.fn();
+    (window as unknown as { webkit: unknown }).webkit = { messageHandlers: { stationApp: { postMessage } } };
+    try {
+      const { findByTestId, queryByTestId, queryByText } = render(Page, { props: { fetchFn, native: true } });
+      expect(await findByTestId('settings-move-first')).toHaveTextContent(
+        "Station Studio is open from its disk image or Downloads, where Update now and start at login can't work.",
+      );
+      expect(queryByTestId('settings-update-now')).toBeNull();
+      expect(queryByText('Download it')).toBeNull();
+      expect(await findByTestId('settings-login')).toBeDisabled();
+      await fireEvent.click(await findByTestId('settings-move'));
+      expect(postMessage).toHaveBeenCalledWith('move');
+    } finally {
+      delete (window as unknown as { webkit?: unknown }).webkit;
+    }
+  });
+
+  it('in a browser tab, the disk image copy says how to move it', async () => {
+    const fetchFn = vi.fn(async () => json(appState({ mac_app: true, move_first: true })));
+    const { findByTestId, queryByTestId } = render(Page, { props: { fetchFn, native: false } });
+    expect(await findByTestId('settings-move-first')).toHaveTextContent(
+      'Quit Station Studio, drag it into your Applications folder and open it from there.',
+    );
+    expect(queryByTestId('settings-move')).toBeNull();
+  });
+
   it('a failed check shows the error', async () => {
     const fetchFn = vi.fn(async (url: string) =>
       url === '/api/app/check' ? json({ detail: 'GitHub is not answering' }, 400) : json(appState()),

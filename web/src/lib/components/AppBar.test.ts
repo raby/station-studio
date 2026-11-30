@@ -206,6 +206,40 @@ describe('AppBar', () => {
     }
   });
 
+  it('run from its disk image, the Mac app moves to Applications in place of Update now', async () => {
+    localStorage.removeItem('station-studio:dismissed-update');
+    const fetchFn = vi.fn(async () => json(appState({ latest: '1.9.0', mac_app: true, move_first: true }))) as unknown as typeof fetch;
+    const postMessage = vi.fn();
+    (window as unknown as { webkit: unknown }).webkit = { messageHandlers: { stationApp: { postMessage } } };
+    try {
+      const { findByTestId, queryByTestId } = render(AppBar, { props: { fetchFn, native: true } });
+      expect(await findByTestId('app-move-hint')).toHaveTextContent("Move it into Applications first: it can't update");
+      expect(queryByTestId('app-update-now')).toBeNull();
+      await fireEvent.click(await findByTestId('app-move'));
+      expect(postMessage).toHaveBeenCalledWith('move');
+      // Settings' Update now asks for the move too, rather than an update that would fail.
+      postMessage.mockClear();
+      requestUpdate();
+      expect(postMessage).toHaveBeenCalledWith('move');
+      const calls = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls;
+      expect(calls.some(([u]) => u === '/api/app/update')).toBe(false);
+    } finally {
+      delete (window as unknown as { webkit?: unknown }).webkit;
+    }
+  });
+
+  it('in a browser tab, the disk image copy says how to move it', async () => {
+    localStorage.removeItem('station-studio:dismissed-update');
+    const fetchFn = vi.fn(async () => json(appState({ latest: '1.9.0', mac_app: true, move_first: true }))) as unknown as typeof fetch;
+    const { findByTestId, queryByTestId } = render(AppBar, { props: { fetchFn, native: false } });
+    expect(await findByTestId('app-move-hint')).toHaveTextContent(
+      'To update, quit Station Studio, drag it into your Applications folder and open it from there.',
+    );
+    expect(queryByTestId('app-update-now')).toBeNull();
+    expect(queryByTestId('app-move')).toBeNull();
+    expect(await findByTestId('app-update-later')).toBeInTheDocument();
+  });
+
   it("offers the Mac app's own window once to a browser window", async () => {
     localStorage.removeItem('station-studio:mac-window-offered');
     const fetchFn = vi.fn(async (url: string) =>

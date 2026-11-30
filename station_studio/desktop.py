@@ -29,6 +29,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from station_appkit import macmove
 from station_appkit.applog import log_to_file
 from station_appkit.window import file_manager, reveal
 
@@ -181,6 +182,16 @@ def _own_mac_window(base: str) -> int:
     return macwindow.run(base, quit_server=lambda: quit_instance(base), bundle=mac_app_bundle())
 
 
+def _offer_move(base: str) -> bool:
+    """Opened from the disk image or Downloads: offer to move into
+    Applications (station_appkit.macmove). True when it's moving, and
+    opens again from there once this has quit."""
+    from station_studio.appinfo import APP
+    from station_studio.window import mac_app_bundle
+
+    return macmove.offer(APP, mac_app_bundle(), quit_running=lambda: running_instance(base) and quit_instance(base))
+
+
 def _start_mac_helper(port: int) -> None:
     helper = Path(sys.executable).with_name(selfupdate.MAC_HELPER)
     subprocess.Popen([str(helper), "--no-browser", "--port", str(port)],
@@ -209,7 +220,10 @@ class DesktopState:
         self.browser = browser
         from station_studio.window import mac_app_bundle
         # the downloaded Mac app, whose own window shows Station Studio instead
-        self.mac_app = mac_app_bundle() is not None
+        bundle = mac_app_bundle()
+        self.mac_app = bundle is not None
+        # Run from its disk image: Move to Applications in place of Update now.
+        self.move_first = bundle is not None and macmove.cannot_update_here(bundle)
         self.updater = selfupdate.Updater(self.quit, port=port, kind=self.kind or "none")
 
     def quit(self) -> None:
@@ -264,6 +278,7 @@ class DesktopState:
             "login": self.login.enabled(),
             "browser": self.browser,
             "mac_app": self.mac_app,
+            "move_first": self.move_first,
             # What shows files on this computer ("Show in Finder").
             "file_manager": file_manager(),
         }
@@ -455,6 +470,8 @@ def main(argv: list[str] | None = None) -> int:
 
     base = f"http://127.0.0.1:{args.port}/"
     show = not args.no_browser
+    if _mac_app_itself() and show and _offer_move(base):
+        return 0
     state = running_instance(base)
     if state and selfupdate.bundled() and outdated(state):
         logger.info("Replacing the older Station Studio %s running on %s", state.get("version"), base)

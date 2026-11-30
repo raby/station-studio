@@ -249,6 +249,16 @@ def _open_with(url: str, paths: list[str]) -> None:
         _send_open(url, opened)
 
 
+def _offer_move(url: str) -> bool:
+    """Opened from the disk image or Downloads: offer to move into
+    Applications (station_appkit.macmove). True when it's moving, and
+    opens again from there once this has quit."""
+    from station_appkit import macmove
+
+    from station_player.appinfo import APP
+    return macmove.offer(APP, mac_app_bundle(), quit_running=lambda: _running_instance(url) and _quit_instance(url))
+
+
 def _own_mac_window(url: str) -> int:
     from station_player import macwindow  # needs PyObjC, which only the Mac app carries
     return macwindow.run(url, quit_server=lambda: _quit_instance(url),
@@ -342,6 +352,8 @@ def main(argv: list[str] | None = None) -> int:
             _show(url, store)
         return 0
 
+    if _app_on_mac() and not args.no_browser and _offer_move(url):
+        return 0
     running = _running_instance(url)
     if running and _outdated_instance(url):
         print(f"Replacing the older Station Player running on {url}")
@@ -391,8 +403,9 @@ def main(argv: list[str] | None = None) -> int:
         app.open_files(opened)  # played as soon as the window opens
     if _misplaced():
         app.remote_commands.append({"cmd": "notice", "hold": True, "at": time.time(), "text":
-                                    "Drag Station Player into your Applications folder and open it from there: "
-                                    "opened from the download, start-at-login and desktop icons won't keep working."})
+                                    "Station Player is open from its disk image or Downloads, where Update now, "
+                                    "start at login and desktop icons don't keep working. Move it into Applications: "
+                                    "Station Player › Move to Applications…, or drag it there and open it from there."})
     if args.station:
         try:
             app.start_station(args.station, hold=True)  # likewise, however long it takes to open
