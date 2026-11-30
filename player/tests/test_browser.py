@@ -432,7 +432,10 @@ def test_mini_player_in_the_mac_app(browser, player):
     ctx = browser.new_context()
     ctx.add_init_script("""
         window.said = [];
-        window.webkit = { messageHandlers: { stationApp: { postMessage: (m) => window.said.push(m) } } };
+        // (Appearance messages from theme.js have their own test.)
+        window.webkit = { messageHandlers: { stationApp: { postMessage: (m) => {
+          if (!String(m).startsWith("appearance:")) window.said.push(m);
+        } } } };
     """)
     pg = ctx.new_page()
     errors = []
@@ -2678,3 +2681,23 @@ def test_appearance_changed_in_another_window_is_picked_up(page, player):
     app.set_prefs({"appearance": "light"})
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     page.wait_for_function("() => document.documentElement.dataset.theme === 'light'")
+
+
+
+def test_the_mac_apps_window_is_told_the_appearance(browser, player):
+    """In the Mac app, theme.js tells the window, so its title bar
+    matches (station_appkit/macwindow.py)."""
+    app, url, _ = player
+    ctx = browser.new_context()
+    try:
+        pg = ctx.new_page()
+        pg.add_init_script("""window.told = [];
+          window.webkit = { messageHandlers: { stationApp: { postMessage: (m) => window.told.push(m) } } };""")
+        pg.goto(url)
+        pg.wait_for_function("() => typeof S !== 'undefined' && S.lib && launch.ready")
+        assert pg.evaluate("told.filter((m) => m.startsWith('appearance:'))")[0] == "appearance:system"
+        open_settings(pg, "app")
+        pg.get_by_label("Appearance").select_option("dark")
+        assert pg.evaluate("told.filter((m) => m.startsWith('appearance:')).at(-1)") == "appearance:dark"
+    finally:
+        ctx.close()

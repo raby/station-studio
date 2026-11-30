@@ -266,3 +266,22 @@ def test_a_menu_whose_page_took_too_long_to_come_back_is_dropped(mac, monkeypatc
     calls = len(mac.AppHelper.callLater.mock_calls)
     win.webView_didFinishNavigation_(None, None)
     assert win.pending is None and len(mac.AppHelper.callLater.mock_calls) == calls
+
+
+def test_the_page_sets_the_windows_appearance(mac):
+    """Settings › Appearance: theme.js tells the window, so its title bar
+    matches the page; match the computer hands it back to the Mac's."""
+    win = window(mac)
+    win.window = mac.AppKit.NSWindow.alloc().init()
+    say = lambda body: win.userContentController_didReceiveScriptMessage_(  # noqa: E731
+        None, type("M", (), {"body": lambda self: body})())
+    named = mac.AppKit.NSAppearance.appearanceNamed_
+    say("appearance:dark")
+    named.assert_called_with(mac.AppKit.NSAppearanceNameDarkAqua)
+    win.window.setAppearance_.assert_called_with(named.return_value)
+    say("appearance:light")
+    named.assert_called_with(mac.AppKit.NSAppearanceNameAqua)
+    say("appearance:system")
+    win.window.setAppearance_.assert_called_with(None)
+    say("appearance:neon")  # anything else: the Mac's
+    win.window.setAppearance_.assert_called_with(None)

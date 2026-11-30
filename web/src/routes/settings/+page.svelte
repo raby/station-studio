@@ -27,10 +27,10 @@
   import { getExportsFolder } from '$lib/api';
   import {
     APPEARANCES,
+    chooseAppearance,
     currentAppearance,
     loadAppearance,
     saveAppearance,
-    showAppearance,
     type Appearance,
   } from '$lib/appearance';
 
@@ -45,11 +45,11 @@
   async function changeAppearance(choice: Appearance) {
     const before = currentAppearance();
     appearanceError = null;
-    showAppearance(choice);
+    chooseAppearance(choice);
     try {
       await saveAppearance(choice, fetchFn);
     } catch (e) {
-      showAppearance(before);
+      chooseAppearance(before);
       appearance = before;
       appearanceError = `Couldn't keep that: ${e instanceof Error ? e.message : String(e)}`;
     }

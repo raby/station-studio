@@ -33,11 +33,20 @@
     }
   }
 
+  // The Mac app's window: its title bar follows the choice too
+  // (station_appkit/macwindow.py). Elsewhere there's no one to tell.
+  function tellWindow() {
+    try {
+      window.webkit.messageHandlers.stationApp.postMessage("appearance:" + choice);
+    } catch { /* not in the Mac app */ }
+  }
+
   if (computer) {
     if (computer.addEventListener) computer.addEventListener("change", apply);
     else if (computer.addListener) computer.addListener(apply);  // older Safari
   }
   apply();
+  tellWindow();
   // The meta tags come after this script: set them again once they're in.
   document.addEventListener("DOMContentLoaded", apply);
 
@@ -54,6 +63,7 @@
       choice = CHOICES.includes(next) ? next : "system";
       try { localStorage.setItem(key, choice); } catch { /* still applies here */ }
       apply();
+      tellWindow();
     },
   };
 })();

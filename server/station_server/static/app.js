@@ -164,12 +164,19 @@ async function api(path, body) {
   return data;
 }
 
-function setState(state) {
+// When this window last changed Settings › App › Appearance (see setState).
+let appearanceChangedAt = -Infinity;
+
+// askedAt: when the state was asked for (the 2-second poll says).
+function setState(state, { askedAt = Infinity } = {}) {
   S.state = state;
   S.stateAt = performance.now();
   // Light or dark (theme.js): what Settings › App says, also when it's
-  // changed in another window (the page asks for the state every 2 s).
-  if (state && state.appearance && state.appearance !== stationTheme.get()) stationTheme.set(state.appearance);
+  // changed in another window. Not a poll asked before this window's own
+  // change (it would put the old one back for a moment), nor a phone
+  // (Phone access), which follows the phone, as Station Player's remote does.
+  if (state && state.appearance && !state.remote_view && askedAt >= appearanceChangedAt
+      && state.appearance !== stationTheme.get()) stationTheme.set(state.appearance);
 }
 
 // ---------- server addresses ------------------------------------------------
@@ -1241,6 +1248,7 @@ function appearanceSetting() {
   choice.value = stationTheme.get();
   choice.addEventListener("change", async () => {
     const before = stationTheme.get();
+    appearanceChangedAt = performance.now();
     stationTheme.set(choice.value);
     try { setState(await api("/api/settings", { appearance: choice.value })); }
     catch (e) { toast(e.message); stationTheme.set(before); choice.value = before; }
@@ -2029,7 +2037,8 @@ addEventListener("beforeinstallprompt", (e) => {
 
 async function poll() {
   try {
-    setState(await api("/api/state"));
+    const askedAt = performance.now();
+    setState(await api("/api/state"), { askedAt });
     checkListening();
     if (!["new", "edit", "log", "settings", "help"].includes(S.view.type)) render();
     else renderNav();

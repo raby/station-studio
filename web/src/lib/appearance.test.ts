@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { currentAppearance, loadAppearance, saveAppearance, showAppearance } from './appearance';
+import { chooseAppearance, currentAppearance, loadAppearance, saveAppearance, showAppearance } from './appearance';
 
 // The real static/theme.js, as app.html loads it (jsdom has no
 // matchMedia, so "Match the computer" comes out dark here).
@@ -64,6 +64,17 @@ describe('Settings › Appearance (theme.js and $lib/appearance)', () => {
         throw new Error('offline');
       }) as unknown as typeof fetch),
     ).toBeNull();
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it("a load that was on its way when one's chosen here doesn't undo it", async () => {
+    loadThemeJs();
+    let answer: (r: Response) => void = () => {};
+    const slow = vi.fn(() => new Promise<Response>((r) => (answer = r))) as unknown as typeof fetch;
+    const loading = loadAppearance(slow);
+    chooseAppearance('light');
+    answer(json({ appearance: 'dark' }));
+    expect(await loading).toBeNull();
     expect(document.documentElement.dataset.theme).toBe('light');
   });
 
