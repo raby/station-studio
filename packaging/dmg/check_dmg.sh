@@ -76,8 +76,16 @@ finder_picture() {  # finder_picture <name>
   sleep 2
 }
 
-quit_app() {  # quit_app <folder it runs from>
-  osascript -e "tell application id \"$BUNDLE_ID\" to quit" || true
+up() {  # the moved app's helper answering
+  for i in $(seq 1 120); do curl -sf "$STATUS" >/dev/null && return 0; sleep 1; done
+  echo "the moved app's helper didn't start"; exit 1
+}
+
+quit_app() {  # quit_app <folder it runs from>, once it's open
+  for i in 1 2 3 4 5; do  # a just-opened app may not take Quit yet (-1708)
+    osascript -e "tell application id \"$BUNDLE_ID\" to quit" && break
+    sleep 3
+  done
   for i in $(seq 1 30); do running "$1" || break; sleep 1; done
   if running "$1"; then echo "the app didn't quit"; exit 1; fi
 }
@@ -115,6 +123,7 @@ if osascript -e 'tell application "System Events" to key code 36' 2>"$RUNNER_TEM
   running "$ASKED" || { echo "Return on the question didn't move the app"; exit 1; }
   for i in $(seq 1 30); do [ -d "$MNT" ] || break; sleep 1; done
   if [ -d "$MNT" ]; then echo "the disk image wasn't ejected"; exit 1; fi
+  up
   quit_app "$ASKED"
   echo "the question: Return moved it"
   MNT=$(attach -nobrowse -readonly -noautoopen)
@@ -136,7 +145,6 @@ got=$(plutil -extract CFBundleShortVersionString raw "$APPS/$NAME.app/Contents/I
 if xattr -p com.apple.quarantine "$APPS/$NAME.app" 2>/dev/null; then echo "the moved app is still quarantined"; exit 1; fi
 for i in $(seq 1 30); do [ -d "$MNT" ] || break; sleep 1; done
 if [ -d "$MNT" ]; then echo "the disk image wasn't ejected"; exit 1; fi
-for i in $(seq 1 120); do curl -sf "$STATUS" >/dev/null && break; sleep 1; done
-curl -sf "$STATUS" >/dev/null || { echo "the moved app's helper didn't start"; exit 1; }
+up
 quit_app "$APPS"
 echo "Move to Applications OK"
