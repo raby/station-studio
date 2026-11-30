@@ -154,8 +154,8 @@ function store(key, value) {
 }
 
 // ---------- settings kept with the player ------------------------------
-// Crossfade, volume levelling, the clock face, the start page, shuffle
-// and repeat are kept in the player's settings file (/api/prefs), so its
+// Crossfade, volume levelling, the clock face, the start page, shuffle,
+// repeat and appearance are kept in the player's settings file (/api/prefs), so its
 // own window and a browser tab share them and clearing browser data
 // doesn't lose them. This browser's storage keeps a copy under its old
 // names, for the moment before the file's are in (applyPrefs, settings.js);
@@ -167,6 +167,8 @@ const PREFS = {
   start_page: { local: "start-page", read: (v) => (v === "home" ? "home" : "radio"), write: String },
   shuffle: { local: "shuffle", read: (v) => v === "1", write: (on) => (on ? "1" : "0") },
   repeat: { local: "repeat", read: (v) => (["all", "one"].includes(v) ? v : "off"), write: String },
+  // Light or dark: theme.js reads this browser's copy before the page draws.
+  appearance: { local: "appearance", read: (v) => (["light", "dark"].includes(v) ? v : "system"), write: String },
 };
 
 // Keep one preference: this browser's copy now, the settings file in the

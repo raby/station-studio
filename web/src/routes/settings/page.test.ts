@@ -5,6 +5,8 @@ import Page from './+page.svelte';
 import type { AppState } from '$lib/desktopApp';
 import { STATE_EVENT, UPDATE_EVENT } from '$lib/appEvents';
 import { _reset, startInstallSupport } from '$lib/install';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 function appState(over: Partial<AppState> = {}): AppState {
   return {
@@ -199,5 +201,57 @@ describe('Settings › Exports', () => {
     const { findByTestId, queryByTestId } = render(Page, { props: { fetchFn } });
     expect(await findByTestId('exports-folder')).toHaveTextContent('/data/exports');
     expect(queryByTestId('exports-reveal')).toBeNull();
+  });
+});
+
+
+describe('Settings › Appearance', () => {
+  beforeEach(() => {
+    _reset();
+    localStorage.clear();
+    new Function(readFileSync(resolve(__dirname, '../../../static/theme.js'), 'utf8'))();
+  });
+  afterEach(() => {
+    cleanup();
+    delete (window as unknown as { stationTheme?: unknown }).stationTheme;
+  });
+
+  it('shows the saved choice, even when Studio was started as a plain server', async () => {
+    const fetchFn = vi.fn(async (url: string) =>
+      url === '/api/appearance' ? json({ appearance: 'light' }) : json({ service: 'station-studio', app: false }),
+    ) as unknown as typeof fetch;
+    const { findByTestId } = render(Page, { props: { fetchFn } });
+    const select = (await findByTestId('appearance-select')) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe('light'));
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('choosing one shows it at once and keeps it with the app', async () => {
+    const calls: Call[] = [];
+    const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push([url, init]);
+      return url === '/api/appearance' ? json({ appearance: init?.method === 'PUT' ? 'dark' : 'system' }) : json(appState());
+    }) as unknown as typeof fetch;
+    const { findByTestId } = render(Page, { props: { fetchFn } });
+    const select = (await findByTestId('appearance-select')) as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: 'dark' } });
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    await waitFor(() => expect(calls.some(([u, i]) => u === '/api/appearance' && i?.method === 'PUT')).toBe(true));
+    const put = calls.find(([u, i]) => u === '/api/appearance' && i?.method === 'PUT')!;
+    expect(put[1]!.body).toBe('{"appearance":"dark"}');
+  });
+
+  it("if it can't be kept, it goes back and says why", async () => {
+    const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/appearance' && init?.method === 'PUT') return json({ detail: 'disk full' }, 500);
+      if (url === '/api/appearance') return json({ appearance: 'system' });
+      return json(appState());
+    }) as unknown as typeof fetch;
+    const { findByTestId, findByRole } = render(Page, { props: { fetchFn } });
+    const select = (await findByTestId('appearance-select')) as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: 'light' } });
+    expect(await findByRole('alert')).toHaveTextContent("Couldn't keep that: disk full");
+    expect(select.value).toBe('system');
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 });

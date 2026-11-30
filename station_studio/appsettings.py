@@ -2,9 +2,11 @@
 has them: whether it opens in a window of its own, whether it looks for
 new versions, and whether it starts when you log in.
 
-The first two are kept in app-settings.json in the data folder. Start at
-login is whatever the computer says: a LaunchAgent on a Mac, the Run key
-on Windows, an autostart entry on Linux.
+The first two are kept in app-settings.json in the data folder, and so
+is Appearance (light or dark, or match the computer), which the page has
+however Station Studio was started (api/main.py, /api/appearance). Start
+at login is whatever the computer says: a LaunchAgent on a Mac, the Run
+key on Windows, an autostart entry on Linux.
 """
 from __future__ import annotations
 
@@ -19,7 +21,15 @@ from station_appkit.login import Login as _Login
 from station_studio import selfupdate
 from station_studio.appinfo import APP
 
-DEFAULTS = {"own_window": True, "check_updates": True}
+DEFAULTS = {"own_window": True, "check_updates": True, "appearance": "system"}
+# Settings that are a choice rather than on or off: their choices.
+CHOICES = {"appearance": ("system", "light", "dark")}
+
+
+def _valid(key: str, value) -> bool:
+    if key in CHOICES:
+        return value in CHOICES[key]
+    return isinstance(value, bool)
 # The Mac LaunchAgent's id. Start at login's other names (the Run key value,
 # the Linux autostart entry) come from APP.name and Login below; all are
 # kept as earlier versions wrote them (tests/test_packaging_names.py).
@@ -33,13 +43,18 @@ def load(home: Path) -> dict:
     except (OSError, ValueError):
         saved = {}
     if isinstance(saved, dict):
-        settings.update({k: v for k, v in saved.items() if k in DEFAULTS and isinstance(v, bool)})
+        settings.update({k: v for k, v in saved.items() if k in DEFAULTS and _valid(k, v)})
     return settings
 
 
 def save(home: Path, changes: dict) -> dict:
+    """Keep `changes` (None leaves a setting as it is). A choice that isn't
+    one raises ValueError, and nothing is saved."""
     settings = load(home)
-    settings.update({k: bool(v) for k, v in changes.items() if k in DEFAULTS and v is not None})
+    for k, v in changes.items():
+        if k in CHOICES and v is not None and v not in CHOICES[k]:
+            raise ValueError(f"{k} is one of: {', '.join(CHOICES[k])}")
+    settings.update({k: (v if k in CHOICES else bool(v)) for k, v in changes.items() if k in DEFAULTS and v is not None})
     home.mkdir(parents=True, exist_ok=True)
     tmp = home / "app-settings.json.tmp"
     tmp.write_text(json.dumps(settings, indent=2), encoding="utf-8")

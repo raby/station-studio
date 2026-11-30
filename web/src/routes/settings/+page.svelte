@@ -6,6 +6,9 @@
    * exist only when Station Studio was opened as an app; under `serve` or
    * Docker the page says so and offers what still applies.
    *
+   * Settings › Appearance: light or dark, or match the computer, kept
+   * with the app however it was started ($lib/appearance).
+   *
    * Settings › Exports: where Export to disk writes (and Station Player and
    * Station Server look), with Show in Finder in the app.
    */
@@ -22,8 +25,35 @@
   import { announceAppState, requestUpdate } from '$lib/appEvents';
   import StationServerSettings from '$lib/components/StationServerSettings.svelte';
   import { getExportsFolder } from '$lib/api';
+  import {
+    APPEARANCES,
+    currentAppearance,
+    loadAppearance,
+    saveAppearance,
+    showAppearance,
+    type Appearance,
+  } from '$lib/appearance';
 
   export let fetchFn: typeof fetch = (...args) => fetch(...args);
+
+  let appearance: Appearance = currentAppearance();
+  let appearanceError: string | null = null;
+  onMount(async () => {
+    const saved = await loadAppearance(fetchFn);
+    if (saved) appearance = saved;
+  });
+  async function changeAppearance(choice: Appearance) {
+    const before = currentAppearance();
+    appearanceError = null;
+    showAppearance(choice);
+    try {
+      await saveAppearance(choice, fetchFn);
+    } catch (e) {
+      showAppearance(before);
+      appearance = before;
+      appearanceError = `Couldn't keep that: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
 
   let state: AppState | null = null;
   let loading = true;
@@ -100,6 +130,25 @@
     <div class="kicker">Station Studio</div>
     <h1>Settings</h1>
   </header>
+
+  <section class="card" aria-labelledby="appearance-heading" data-testid="settings-appearance">
+    <h2 id="appearance-heading">Appearance</h2>
+    <label class="appearance">
+      <span>Light or dark</span>
+      <select
+        bind:value={appearance}
+        on:change={() => changeAppearance(appearance)}
+        data-testid="appearance-select"
+      >
+        {#each APPEARANCES as [value, label]}
+          <option {value}>{label}</option>
+        {/each}
+      </select>
+    </label>
+    {#if appearanceError}
+      <p class="error" role="alert">{appearanceError}</p>
+    {/if}
+  </section>
 
   <section class="card" aria-labelledby="app-heading">
     <h2 id="app-heading">App</h2>
@@ -243,6 +292,12 @@
 </main>
 
 <style>
+  .appearance {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
   main {
     max-width: 780px;
     margin: 2rem auto;

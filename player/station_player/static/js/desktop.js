@@ -5,7 +5,7 @@
 // In Chrome and Edge it moves into a picture-in-picture window; in the Mac
 // app the window itself shrinks to the bar and floats (macwindow.py), and
 // grows back again.
-const MINI = { on: false, win: null, spot: null, opening: false };
+const MINI = { on: false, win: null, spot: null, opening: false, unfollow: null };
 const canMini = () => NATIVE || "documentPictureInPicture" in window;
 
 async function popOutPlayer() {
@@ -31,6 +31,7 @@ async function popOutPlayer() {
     const doc = pip.document;
     doc.title = "Station Player";
     doc.head.append(el("link", { rel: "stylesheet", href: new URL("/style.css", location.href).href }));
+    MINI.unfollow = stationTheme.follow(doc);  // light or dark, as this window
     doc.body.className = "mini-window";
     MINI.spot = document.createComment("the player bar, while it's out");
     bar.before(MINI.spot);
@@ -63,6 +64,8 @@ function putBackPlayer({ fromApp = false } = {}) {
     if (bar) bar.style.zoom = "";
     if (bar && MINI.spot) MINI.spot.replaceWith(bar);
     miniDoc = null;
+    if (MINI.unfollow) MINI.unfollow();
+    MINI.unfollow = null;
     const pip = MINI.win;
     MINI.win = MINI.spot = null;
     if (pip && !pip.closed) pip.close();

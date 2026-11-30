@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
@@ -206,6 +207,33 @@ app.include_router(meta.router)
 app.include_router(rules.router)
 app.include_router(stationserver.router)
 app.include_router(week_changes.router)
+
+
+class AppearanceIn(BaseModel):
+    appearance: str
+
+
+@app.get("/api/appearance", include_in_schema=False)
+def get_appearance() -> dict:
+    """Settings › Appearance: "system" (match the computer), "light" or
+    "dark". Kept with the app's other settings, so the Mac or Windows
+    window and a browser tab agree; there however Studio was started."""
+    from station_studio import appsettings
+    from station_studio.home import get_home
+
+    return {"appearance": appsettings.load(get_home())["appearance"]}
+
+
+@app.put("/api/appearance", include_in_schema=False)
+def put_appearance(payload: AppearanceIn) -> dict:
+    from station_studio import appsettings
+    from station_studio.home import get_home
+
+    try:
+        saved = appsettings.save(get_home(), {"appearance": payload.appearance})
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return {"appearance": saved["appearance"]}
 
 
 @app.get("/api/app", include_in_schema=False)

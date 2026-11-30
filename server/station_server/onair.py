@@ -33,7 +33,8 @@ from station_server.audio import FfmpegMissing, find_ffmpeg, has_mp3_encoder
 from station_server.awake import KeepAwake
 from station_server.channel import Channel, NowPlaying
 from station_server import netcheck, upnp
-from station_server.config import (Config, ConfigStore, Station, clean_alerts, clean_port, clean_station, newest_week,
+from station_server.config import (Config, ConfigStore, Station, clean_alerts, clean_appearance, clean_port, clean_station,
+                                   newest_week,
                                    same_server, serve_max, serve_port, with_serve_max)
 from station_server.desktop import Login, bundled
 from station_server.listen import Listeners, Tap
@@ -824,6 +825,9 @@ class ServerApp:
     def save_settings(self, data: dict) -> None:
         """Settings › the app's own settings (not a station's)."""
         cfg = self.config
+        # Checked before anything changes, so a bad one changes nothing.
+        appearance = clean_appearance(data["appearance"]) if "appearance" in data else cfg.appearance
+        cfg.appearance = appearance
         if "alerts" in data:
             cfg.alerts = clean_alerts(data["alerts"] if isinstance(data["alerts"], dict) else {}, cfg.alerts)
         if "remote_password" in data and str(data["remote_password"] or ""):
@@ -1005,6 +1009,7 @@ class ServerApp:
             "can_update": kind in ("mac", "windows"),
             "release_page": selfupdate.release_page(latest) if latest else None,
             "check_updates": self.config.check_updates,
+            "appearance": self.config.appearance,
             "alerts": {**self.config.alerts.to_json(secrets=False), "last": self.alerts.last},
             "remote": self.remote.status() if self.remote else None,
             "studio": self.studio.status() if self.studio else None,

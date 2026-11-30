@@ -2615,3 +2615,66 @@ def test_catching_up_shows_a_new_start_page(page, player):
     app.set_prefs({"start_page": "home"})
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     page.wait_for_function("() => document.querySelector('#start-page').value === 'home'")
+
+
+# ---- Settings › App › Appearance ------------------------------------------
+
+def test_appearance_matches_the_computer_by_default(page):
+    theme = "() => document.documentElement.dataset.theme === '%s'"
+    bg = "getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()"
+    page.emulate_media(color_scheme="light")
+    page.wait_for_function(theme % "light")  # the computer's change comes as an event
+    assert page.evaluate(bg) == "#f6f5f2"
+    page.emulate_media(color_scheme="dark")
+    page.wait_for_function(theme % "dark")
+    assert page.evaluate(bg) == "#0e1013"
+
+
+def test_choosing_light_or_dark_overrides_the_computer_and_is_kept(page, player, browser):
+    app, url, _ = player
+    page.emulate_media(color_scheme="light")
+    open_settings(page, "app")
+    page.get_by_label("Appearance").select_option("dark")
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()") == "#0e1013"
+    deadline = time.time() + 5
+    while app.prefs().get("appearance") != "dark" and time.time() < deadline:
+        time.sleep(0.05)
+    assert app.prefs()["appearance"] == "dark"
+    # A window of its own with nothing stored, on a light computer: dark.
+    ctx = browser.new_context(color_scheme="light")
+    try:
+        other = ctx.new_page()
+        other.goto(url)
+        other.wait_for_function("() => typeof S !== 'undefined' && S.lib && launch.ready")
+        assert other.evaluate("document.documentElement.dataset.theme") == "dark"
+        assert other.evaluate("stationTheme.get()") == "dark"
+    finally:
+        ctx.close()
+
+
+def test_a_window_opens_in_its_appearance_before_drawing(browser, player):
+    """This browser's copy colours the page before anything's drawn, so it
+    doesn't flash the wrong colours while the settings load."""
+    _app, url, _ = player
+    ctx = browser.new_context(color_scheme="dark")
+    try:
+        pg = ctx.new_page()
+        # Noted as the page's body arrives, before the settings come in.
+        pg.add_init_script("""localStorage.setItem('sp.appearance', 'light');
+          document.addEventListener('DOMContentLoaded', () => {
+            window.themeAtStart = document.documentElement.dataset.theme;
+          });""")
+        pg.goto(url)
+        assert pg.evaluate("window.themeAtStart") == "light"
+        assert pg.locator('meta[name="theme-color"]').get_attribute("content") == "#f6f5f2"
+    finally:
+        ctx.close()
+
+
+def test_appearance_changed_in_another_window_is_picked_up(page, player):
+    app = player[0]
+    page.emulate_media(color_scheme="dark")
+    app.set_prefs({"appearance": "light"})
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => document.documentElement.dataset.theme === 'light'")

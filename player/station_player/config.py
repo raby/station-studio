@@ -163,6 +163,8 @@ def _stations(value) -> list[dict]:
 MAX_CROSSFADE = 12  # seconds; the page's crossfade slider goes up to this
 # Each preference's allowed values (a check, or the choices).
 PREF_CHOICES = {
+    # light or dark: "system" matches the computer (static/theme.js)
+    "appearance": ("system", "light", "dark"),
     "clock_face": ("digital", "analogue"),
     "start_page": ("radio", "home"),
     "repeat": ("off", "all", "one"),
@@ -190,7 +192,7 @@ def _one_pref(key: str, value):
 
 def clean_prefs(value, *, strict: bool = True) -> dict:
     """Crossfade, volume levelling, the clock face, the start page,
-    shuffle and repeat: {key: value} for those given, checked.
+    shuffle, repeat and appearance: {key: value} for those given, checked.
 
     Strict (from the page): anything wrong raises ValueError, so nothing
     is half-saved. Not strict (reading the settings file): what's wrong
