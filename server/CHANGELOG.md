@@ -8,6 +8,10 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-11-30
+
+Choose light, dark or match the computer, in Settings › App.
+
 ### Added
 
 - Settings › App › Appearance: Station Server can match the computer (as

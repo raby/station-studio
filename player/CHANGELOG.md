@@ -7,6 +7,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-11-30
+
+Choose light, dark or match the computer, in Settings › App.
+
 ### Added
 
 - Settings › App › Appearance: Station Player can match the computer (as

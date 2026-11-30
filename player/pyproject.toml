@@ -11,7 +11,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "station-player"
-version = "0.28.0"
+version = "0.29.0"
 description = "Local music and radio player for station-studio playlists"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -20,7 +20,7 @@ authors = [
     { name = "Raby Whyte", email = "rabywhyte@gmail.com" },
 ]
 keywords = ["music", "player", "radio", "itunes", "playlist"]
-dependencies = ["station-appkit>=1.3.0"]
+dependencies = ["station-appkit>=1.4.0"]
 
 # For working on it, not installed with it. Versions pinned in the
 # repo's uv.lock: `uv sync --package station-player` from the repo root.
