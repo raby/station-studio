@@ -8,6 +8,11 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Fixed
+
+- In a browser tab, Settings › App showed `[object HTMLHeadingElement],…`
+  where "Its own icon in the Dock or taskbar" should be. It's there again.
+
 ## [0.26.0] - 2026-11-27
 
 ### Added
