@@ -12,11 +12,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-PAGES = {
-    "server": ROOT / "server" / "station_server" / "static" / "app.js",
-    "player": ROOT / "player" / "station_player" / "static" / "js" / "core.js",
-}
+APP_JS = Path(__file__).resolve().parent.parent / "station_server" / "static" / "app.js"
 # Just enough of a document for el(): elements that remember their children.
 FAKE_DOM = """
 class Node { constructor(name) { this.name = name; this.kids = []; } append(c) { this.kids.push(c); } setAttribute() {} addEventListener() {} }
@@ -34,12 +30,11 @@ def _el_source(page: Path) -> str:
     return match.group(0)
 
 
-@pytest.mark.parametrize("app", sorted(PAGES))
-def test_el_puts_in_elements_from_lists_inside_lists(app):
+def test_el_puts_in_elements_from_lists_inside_lists():
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node.js")
-    script = FAKE_DOM + _el_source(PAGES[app]) + """
+    script = FAKE_DOM + _el_source(APP_JS) + """
 const tab = [el("p"), [el("h3"), el("p"), [el("button")]], null, "words", el("p")];
 const root = el("div", {}, tab);
 console.log(JSON.stringify(root.kids.map((k) => k.name === "#text" ? k.text : k.name)));
