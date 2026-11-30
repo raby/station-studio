@@ -231,6 +231,25 @@ jobs:
         run: |
           set -e
           DMG="out/StationStudio-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg"
+          # A picture of the disk image as the Finder shows it, for the eye
+          # (uploaded with the build); not a check.
+          SHOT=$(hdiutil attach -noautoopen "$DMG" | awk -F'\t' '/\/Volumes\//{print $NF}')
+          open "$SHOT"; sleep 4
+          python - "$RUNNER_TEMP/dmg.rect" "Station Studio" <<'PY' || echo "no Finder window to show"
+          import sys
+          import Quartz
+          wins = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID)
+          ours = [w for w in wins if w.get("kCGWindowOwnerName") == "Finder" and w.get("kCGWindowName") == sys.argv[2]]
+          b = ours[0]["kCGWindowBounds"]
+          open(sys.argv[1], "w").write("%d,%d,%d,%d" % (b["X"], b["Y"], b["Width"], b["Height"]))
+          PY
+          mkdir -p dmg-shots
+          if [ -s "$RUNNER_TEMP/dmg.rect" ]; then
+            screencapture -x -R"$(cat "$RUNNER_TEMP/dmg.rect")" "$RUNNER_TEMP/dmg.png" && \
+              sips -s format jpeg -s formatOptions 70 "$RUNNER_TEMP/dmg.png" --out "dmg-shots/dmg-${{ matrix.arch }}.jpg" >/dev/null || true
+          fi
+          hdiutil detach "$SHOT" -force >/dev/null || true
+          sleep 2
           MNT=$(hdiutil attach -nobrowse -readonly -noautoopen "$DMG" | awk -F'\t' '/\/Volumes\//{print $NF}')
           echo "mounted at $MNT"; ls -la "$MNT"
           test -d "$MNT/Station Studio.app" && test -L "$MNT/Applications"
@@ -258,6 +277,14 @@ jobs:
           for i in $(seq 1 30); do pgrep -f "$MOVED" >/dev/null || break; sleep 1; done
           if pgrep -f "$MOVED" >/dev/null; then echo "the moved app didn't quit"; exit 1; fi
           echo "Move to Applications OK"
+
+      - uses: actions/upload-artifact@v6
+        if: always() && matrix.kind == 'mac'
+        with:
+          name: station-studio-dmg-${{ matrix.arch }}
+          path: dmg-shots/*
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: make the setup .exe
         if: matrix.kind == 'windows'
