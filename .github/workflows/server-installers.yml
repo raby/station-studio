@@ -334,6 +334,9 @@ jobs:
           if [ -s "$RUNNER_TEMP/dmg.rect" ]; then
             screencapture -x -R"$(cat "$RUNNER_TEMP/dmg.rect")" "$RUNNER_TEMP/dmg.png" && \
               sips -s format jpeg -s formatOptions 70 "$RUNNER_TEMP/dmg.png" --out "dmg-shots/dmg-${{ matrix.arch }}.jpg" >/dev/null || true
+            if sips -Z 600 -s format jpeg -s formatOptions 50 "$RUNNER_TEMP/dmg.png" --out "$RUNNER_TEMP/dmg-small.jpg" >/dev/null; then
+              echo "dmg-screenshot-base64-start"; base64 -i "$RUNNER_TEMP/dmg-small.jpg" | tr -d '\n'; echo; echo "dmg-screenshot-base64-end"
+            fi
           fi
           hdiutil detach "$SHOT" -force >/dev/null || true
           sleep 2
