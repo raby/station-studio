@@ -232,7 +232,7 @@ def test_the_reopen_script_ejects_the_disk_image_and_opens_the_moved_app(home, t
     script = move.reopen_script(4321)
     assert "kill -0 4321" in script
     assert "hdiutil detach '/Volumes/Station Test' -quiet" in script
-    assert f"/usr/bin/open '{tmp_path}/Applications/Station Test.app'" in script
+    assert f"/usr/bin/open '{(tmp_path / 'Applications' / 'Station Test.app').as_posix()}'" in script
     assert script.index("hdiutil") < script.index("/usr/bin/open")
 
 

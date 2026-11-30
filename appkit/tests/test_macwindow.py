@@ -301,6 +301,7 @@ def make_bundle(folder):
 @pytest.fixture
 def downloads(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Path.home() on Windows
     (tmp_path / "Downloads").mkdir()
     return tmp_path / "Downloads"
 

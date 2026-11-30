@@ -32,7 +32,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from station_appkit import App, updates
 
@@ -49,14 +49,14 @@ class MoveError(Exception):
 
 
 def translocated(bundle: Path) -> bool:
-    return "/AppTranslocation/" in str(bundle)
+    return "/AppTranslocation/" in Path(bundle).as_posix()
 
 
 def cannot_update_here(bundle: Path | str) -> bool:
     """Run from the disk image, or from macOS's read-only copy of a
     download: Update now and start at login refuse (selfupdate.mac_app,
     login.Login.set), so the page offers Move to Applications instead."""
-    path = str(bundle)
+    path = Path(bundle).as_posix()  # (as_posix: these are Mac paths, but tested everywhere)
     return path.startswith("/Volumes/") or "/AppTranslocation/" in path
 
 
@@ -66,7 +66,7 @@ def place(bundle: Path, original: Path | None = None, home: Path | None = None) 
     Applications, or somewhere chosen on purpose)."""
     home = home or Path.home()
     where = original or bundle
-    if str(where).startswith("/Volumes/"):
+    if where.as_posix().startswith("/Volumes/"):
         return "its disk image"
     downloads = home / "Downloads"
     if where.parent == downloads or downloads in where.parents:
@@ -122,8 +122,8 @@ def bundle_version(bundle: Path) -> str | None:
 def volume_of(path: Path) -> Path | None:
     """The disk image's mount point (/Volumes/Station Studio) for an app
     on it, else None."""
-    parts = path.parts
-    if len(parts) > 2 and parts[1] == "Volumes":
+    parts = PurePosixPath(path.as_posix()).parts
+    if len(parts) > 2 and parts[0] == "/" and parts[1] == "Volumes":
         return Path("/", parts[1], parts[2])
     return None
 
@@ -234,12 +234,12 @@ class Move:
         the disk image it came from, if it did, and opens the moved app."""
         q = shlex.quote
         volume = volume_of(self.original)
-        eject = (f"for n in 1 2 3 4 5 6 7 8 9 10; do hdiutil detach {q(str(volume))} -quiet && break; sleep 1; done\n"
+        eject = (f"for n in 1 2 3 4 5 6 7 8 9 10; do hdiutil detach {q(volume.as_posix())} -quiet && break; sleep 1; done\n"
                  if volume else "")
         return f"""#!/bin/sh
 i=0
 while kill -0 {pid} 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done
-{eject}/usr/bin/open {q(str(self.dest))}
+{eject}/usr/bin/open {q(self.dest.as_posix())}
 rm -f "$0"
 """
 
