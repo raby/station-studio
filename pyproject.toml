@@ -103,6 +103,8 @@ installer = [
     # scripts/check_macos_minimum.sh.
     "pyobjc-framework-WebKit; sys_platform == 'darwin'",
     "pyobjc-framework-Quartz; sys_platform == 'darwin'",
+    # The Mac disk image, laid out with an arrow (packaging/dmg/settings.py).
+    "dmgbuild>=2.0,<3; sys_platform == 'darwin'",
 ]
 
 # The headline shipped artifact: `station-studio <subcommand>` runs

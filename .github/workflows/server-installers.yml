@@ -303,8 +303,8 @@ jobs:
           set -e
           mkdir -p out
           # The app and Applications side by side, over an arrow from one to
-          # the other (packaging/dmg/settings.py).
-          python -m pip install --quiet "dmgbuild==2.0.0"
+          # the other (packaging/dmg/settings.py; dmgbuild is in the
+          # installer group, so uv.lock pins it).
           # hdiutil sometimes finds the runner's disk busy: try again.
           for i in 1 2 3; do
             python -m dmgbuild -s packaging/dmg/settings.py -D app="build/dist/Station Server.app" \

@@ -137,7 +137,7 @@ def test_the_disk_image_is_laid_out_and_moving_out_of_it_is_checked(key):
     module, *_, installers, _ = APPS[key]
     app = app_of(module)
     workflow = (WORKFLOWS / installers).read_text()
-    assert '"dmgbuild==' in workflow and "python -m dmgbuild -s packaging/dmg/settings.py" in workflow
+    assert "python -m dmgbuild -s packaging/dmg/settings.py" in workflow
     assert f'-D app="build/dist/{app.name}.app"' in workflow
     assert "hdiutil create" not in workflow
     move = workflow.split("name: open the .dmg, and Move to Applications", 1)[1].split("\n      - ", 1)[0]
