@@ -27,31 +27,31 @@
   --radius: 12px;
   color-scheme: dark;
 }
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f6f5f2;
-    --panel: #ffffff;
-    --panel-2: #f3f2ee;
-    --panel-3: #e8e6e0;
-    --border: #e5e3dd;
-    --border-strong: #d2cfc7;
-    --text: #1c1c1a;
-    --muted: #686661;
-    --faint: #94918a;
-    --accent: #b8600a;
-    --accent-strong: #9a4f05;
-    --accent-soft: rgba(196, 109, 0, .10);
-    --accent-text: #ffffff;
-    --danger: #c2372b;
-    --danger-soft: rgba(194, 55, 43, .08);
-    --ok: #1d8f5a;
-    --ok-soft: rgba(29, 143, 90, .10);
-    --row-hover: rgba(0, 0, 0, .035);
-    --row-active: rgba(196, 109, 0, .09);
-    --shadow: 0 12px 32px rgba(40, 30, 10, .14);
-    --shadow-sm: 0 2px 8px rgba(40, 30, 10, .08);
-    color-scheme: light;
-  }
+/* Light: the app's Appearance setting, or the computer's when it's
+   "Match the computer" (theme.js sets data-theme before drawing). */
+:root[data-theme="light"] {
+  --bg: #f6f5f2;
+  --panel: #ffffff;
+  --panel-2: #f3f2ee;
+  --panel-3: #e8e6e0;
+  --border: #e5e3dd;
+  --border-strong: #d2cfc7;
+  --text: #1c1c1a;
+  --muted: #686661;
+  --faint: #94918a;
+  --accent: #b8600a;
+  --accent-strong: #9a4f05;
+  --accent-soft: rgba(196, 109, 0, .10);
+  --accent-text: #ffffff;
+  --danger: #c2372b;
+  --danger-soft: rgba(194, 55, 43, .08);
+  --ok: #1d8f5a;
+  --ok-soft: rgba(29, 143, 90, .10);
+  --row-hover: rgba(0, 0, 0, .035);
+  --row-active: rgba(196, 109, 0, .09);
+  --shadow: 0 12px 32px rgba(40, 30, 10, .14);
+  --shadow-sm: 0 2px 8px rgba(40, 30, 10, .08);
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }

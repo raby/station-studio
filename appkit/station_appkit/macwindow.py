@@ -357,8 +357,20 @@ class StationAppWindow(AppKit.NSObject):
         elif body == "quit":  # Quit on the page, which has stopped the app
             self.stopped = True
             app().terminate_(None)
+        elif isinstance(body, str) and body.startswith("appearance:"):
+            self.setAppearance(body.split(":", 1)[1])
         else:
             self.message(body)
+
+    @objc.python_method
+    def setAppearance(self, choice: str):
+        """Settings › Appearance, as the page's theme.js says it: "light" or
+        "dark" sets the window's (its title bar, and what the page sees as
+        the computer's setting), "system" goes back to the Mac's."""
+        if self.window is None:
+            return
+        name = {"light": AppKit.NSAppearanceNameAqua, "dark": AppKit.NSAppearanceNameDarkAqua}.get(choice)
+        self.window.setAppearance_(AppKit.NSAppearance.appearanceNamed_(name) if name else None)
 
     @objc.python_method
     def message(self, body):

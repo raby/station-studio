@@ -6,6 +6,13 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Appearance: Station Studio can match the computer (as
+  before, and still the default), or always be light or always dark. It's
+  kept with the app, so its own window and a browser tab agree, and it
+  applies before the page is drawn, with no flash of the other colours.
+
 ## [1.26.0] - 2026-11-28
 
 No page asks you to type a command any more: a welcome shows a new

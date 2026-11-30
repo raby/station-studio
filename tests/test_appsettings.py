@@ -10,14 +10,43 @@ from station_studio import appsettings
 
 
 def test_settings_default_and_keep_only_what_they_know(tmp_path):
-    assert appsettings.load(tmp_path) == {"own_window": True, "check_updates": True}
+    assert appsettings.load(tmp_path) == {"own_window": True, "check_updates": True, "appearance": "system"}
     (tmp_path / "app-settings.json").write_text("not json")
     assert appsettings.load(tmp_path) == appsettings.DEFAULTS
-    (tmp_path / "app-settings.json").write_text('{"own_window": "no", "check_updates": false, "x": true}')
-    assert appsettings.load(tmp_path) == {"own_window": True, "check_updates": False}
+    (tmp_path / "app-settings.json").write_text(
+        '{"own_window": "no", "check_updates": false, "appearance": "purple", "x": true}')
+    assert appsettings.load(tmp_path) == {"own_window": True, "check_updates": False, "appearance": "system"}
     assert appsettings.save(tmp_path / "new", {"own_window": False, "check_updates": None, "x": 1}) \
-        == {"own_window": False, "check_updates": True}
+        == {"own_window": False, "check_updates": True, "appearance": "system"}
     assert appsettings.load(tmp_path / "new")["own_window"] is False
+
+
+def test_appearance_is_one_of_its_choices(tmp_path):
+    assert appsettings.save(tmp_path, {"appearance": "dark"})["appearance"] == "dark"
+    assert appsettings.load(tmp_path)["appearance"] == "dark"
+    # The others are kept as they were.
+    assert appsettings.save(tmp_path, {"own_window": False})["appearance"] == "dark"
+    with pytest.raises(ValueError):
+        appsettings.save(tmp_path, {"appearance": "sepia", "own_window": True})
+    # Nothing changed, the window setting included.
+    assert appsettings.load(tmp_path) == {"own_window": False, "check_updates": True, "appearance": "dark"}
+
+
+def test_appearance_api_is_there_however_studio_was_started(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from api.main import app
+
+    monkeypatch.setenv("STATION_STUDIO_HOME", str(tmp_path))
+    monkeypatch.setenv("STATION_STUDIO_SKIP_AUTO_SEED", "1")
+    with TestClient(app, base_url="http://localhost") as client:
+        assert client.get("/api/appearance").json() == {"appearance": "system"}
+        r = client.put("/api/appearance", json={"appearance": "light"})
+        assert r.status_code == 200 and r.json() == {"appearance": "light"}
+        assert client.get("/api/appearance").json() == {"appearance": "light"}
+        bad = client.put("/api/appearance", json={"appearance": "neon"})
+        assert bad.status_code == 400 and "system, light, dark" in bad.json()["detail"]
+    assert appsettings.load(tmp_path)["appearance"] == "light"
 
 
 def test_what_starts_it_at_login():

@@ -338,6 +338,8 @@ class Config:
     stations: list[Station] = field(default_factory=list)
     open_window: bool = True
     check_updates: bool = True  # look for a new version once a day
+    # light or dark: "system" matches the computer (static/theme.js)
+    appearance: str = "system"
     alerts: Alerts = field(default_factory=Alerts)
     # Phones and other computers on the network may see the stations and
     # put them on or off air, with this password (web.RemoteAccess).
@@ -360,6 +362,16 @@ class Config:
 
     def station(self, sid: str) -> Station | None:
         return next((s for s in self.stations if s.id == sid), None)
+
+
+APPEARANCES = ("system", "light", "dark")
+
+
+def clean_appearance(value) -> str:
+    """Settings › App › Appearance: match the computer, light or dark."""
+    if value not in APPEARANCES:
+        raise ValueError("Appearance is system (match the computer), light or dark")
+    return value
 
 
 def clean_port(value) -> int:
@@ -410,6 +422,8 @@ class ConfigStore:
                      duckdns_name=str(data.get("duckdns_name") or ""),
                      duckdns_token=str(data.get("duckdns_token") or ""),
                      net_check=data.get("net_check") if isinstance(data.get("net_check"), dict) else {})
+        if data.get("appearance") in APPEARANCES:
+            cfg.appearance = data["appearance"]
         try:
             cfg.remote_port = clean_port(data.get("remote_port", REMOTE_PORT))
             cfg.studio_port = clean_port(data.get("studio_port", STUDIO_PORT))
@@ -431,6 +445,7 @@ class ConfigStore:
             data = {
                 "open_window": self.config.open_window,
                 "check_updates": self.config.check_updates,
+                "appearance": self.config.appearance,
                 "alerts": self.config.alerts.to_json(),
                 "remote": self.config.remote,
                 "remote_password": self.config.remote_password,

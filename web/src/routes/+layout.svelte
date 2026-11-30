@@ -24,6 +24,7 @@
   import { page } from '$app/stores';
   import { startInstallSupport } from '$lib/install';
   import { exposeToApp } from '$lib/native';
+  import { loadAppearance } from '$lib/appearance';
   import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
   // Quit + Update now, only when opened as the downloaded app.
   import AppBar from '$lib/components/AppBar.svelte';
@@ -49,6 +50,17 @@
 
   // Its own Dock / taskbar icon, once installed as an app.
   onMount(() => startInstallSupport());
+  // Light or dark, as Settings › Appearance says (theme.js has already
+  // used this browser's copy); again when the window comes back into
+  // view, as another window may have changed it.
+  onMount(() => {
+    void loadAppearance();
+    const again = () => {
+      if (!document.hidden) void loadAppearance();
+    };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+  });
   // The Mac app's menus (Go, Settings, Help) move between pages.
   onMount(() => exposeToApp({ go: (path) => void goto(path) }));
 

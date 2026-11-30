@@ -372,15 +372,15 @@ def test_app_serves_and_quits_from_the_page(tmp_path):
 def test_settings_route_changes_the_app_settings(tmp_path, monkeypatch):
     client, desk, _ = make_app(home=tmp_path)
     state = client.get("/api/app").json()
-    assert state["settings"] == {"own_window": True, "check_updates": True}
+    assert state["settings"] == {"own_window": True, "check_updates": True, "appearance": "system"}
     assert state["login"] is False and state["browser"] == "Google Chrome"
     assert client.post("/api/app/settings", json={"login": True}).status_code == 403
     h = {desktop.API_HEADER: "1"}
     state = client.post("/api/app/settings", json={"own_window": False, "login": True}, headers=h).json()
-    assert state["settings"] == {"own_window": False, "check_updates": True} and state["login"] is True
+    assert state["settings"] == {"own_window": False, "check_updates": True, "appearance": "system"} and state["login"] is True
     assert (tmp_path / ".config" / "autostart" / "station-studio.desktop").exists()
     state = client.post("/api/app/settings", json={"check_updates": False, "login": False}, headers=h).json()
-    assert state["settings"] == {"own_window": False, "check_updates": False} and state["login"] is False
+    assert state["settings"] == {"own_window": False, "check_updates": False, "appearance": "system"} and state["login"] is False
 
     def broken(on):
         raise OSError("read-only")

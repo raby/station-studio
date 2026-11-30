@@ -7,6 +7,13 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Added
+
+- Settings › App › Appearance: Station Player can match the computer (as
+  before, and still the default), or always be light or always dark. It's
+  kept with the player, so its own window, a browser tab and the mini
+  player agree, and it applies before the page is drawn.
+
 ## [0.28.0] - 2026-11-29
 
 Your settings now stay with Station Player rather than with the

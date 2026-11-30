@@ -209,6 +209,12 @@ function appSection() {
         id: "start-page",
         onchange: (e) => { savePref("start_page", e.target.value); toast(`Station Player will open on ${e.target.selectedOptions[0].textContent}`); },
       }, ...[["radio", "the Radio page"], ["home", "Home"]].map(([v, label]) => el("option", { value: v, selected: startPage() === v }, label)))),
+    el("div", { class: "form-row" },
+      el("label", { for: "appearance" }, "Appearance"),
+      el("select", {
+        id: "appearance",
+        onchange: (e) => { stationTheme.set(e.target.value); savePref("appearance", e.target.value); },
+      }, ...APPEARANCES.map(([v, label]) => el("option", { value: v, selected: stationTheme.get() === v }, label)))),
     updateSettings(),
     browser || S.lib.mac_app ? null : el("p", { class: "help" },
       "Station Player opens in a browser tab. With Google Chrome, Microsoft Edge or Brave installed it opens in a window of its own instead."),
@@ -226,6 +232,9 @@ function appSection() {
         }
       })));
 }
+
+// Light or dark (theme.js): the computer's, or always one.
+const APPEARANCES = [["system", "Match the computer"], ["light", "Light"], ["dark", "Dark"]];
 
 // Where a new window opens: the Radio page, or Home.
 const startPage = () => PREFS.start_page.read(S.lib?.config?.prefs?.start_page ?? store("start-page"));
@@ -448,7 +457,7 @@ function remoteSection() {
 // ---------- settings kept with the player ------------------------------
 
 // The settings file's crossfade, levelling, clock face, start page,
-// shuffle and repeat (savePref, core.js), applied to this window, and
+// shuffle, repeat and appearance (savePref, core.js), applied to this window, and
 // kept as this browser's copy. Says whether anything changed.
 function applyPrefs(prefs) {
   let changed = false;
@@ -472,6 +481,10 @@ function applyPrefs(prefs) {
   }
   if (prefs.repeat && prefs.repeat !== S.repeat) {
     setRepeat(prefs.repeat, { save: false });
+    changed = true;
+  }
+  if (prefs.appearance && prefs.appearance !== stationTheme.get()) {
+    stationTheme.set(prefs.appearance);
     changed = true;
   }
   for (const [key, value] of Object.entries(prefs)) {

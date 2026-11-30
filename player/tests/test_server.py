@@ -923,13 +923,13 @@ def test_clean_prefs_checks_each_setting():
     from station_player.config import clean_prefs
 
     good = {"crossfade": 6, "levelling": True, "clock_face": "analogue",
-            "start_page": "home", "shuffle": False, "repeat": "one"}
+            "start_page": "home", "shuffle": False, "repeat": "one", "appearance": "dark"}
     assert clean_prefs(good) == good
     assert clean_prefs({"crossfade": 2.5}) == {"crossfade": 2.5}
     assert clean_prefs({"crossfade": 4.0}) == {"crossfade": 4}
     for bad in ({"crossfade": 13}, {"crossfade": -1}, {"crossfade": True}, {"crossfade": "6"},
                 {"levelling": "yes"}, {"clock_face": "sundial"}, {"start_page": "settings"},
-                {"repeat": "twice"}, {"volume": 0.5}, ["shuffle"]):
+                {"repeat": "twice"}, {"appearance": "sepia"}, {"volume": 0.5}, ["shuffle"]):
         with pytest.raises(ValueError):
             clean_prefs(bad)
     # Reading the settings file: what's wrong goes, the rest stays.

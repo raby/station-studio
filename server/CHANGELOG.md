@@ -8,6 +8,13 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Added
+
+- Settings › App › Appearance: Station Server can match the computer (as
+  before, and still the default), or always be light or always dark. It's
+  kept with the app, so every window agrees, and it applies before the
+  page is drawn.
+
 ### Fixed
 
 - In a browser tab, Settings › App showed `[object HTMLHeadingElement],…`

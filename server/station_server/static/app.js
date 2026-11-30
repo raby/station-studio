@@ -165,9 +165,19 @@ async function api(path, body) {
   return data;
 }
 
-function setState(state) {
+// When this window last changed Settings › App › Appearance (see setState).
+let appearanceChangedAt = -Infinity;
+
+// askedAt: when the state was asked for (the 2-second poll says).
+function setState(state, { askedAt = Infinity } = {}) {
   S.state = state;
   S.stateAt = performance.now();
+  // Light or dark (theme.js): what Settings › App says, also when it's
+  // changed in another window. Not a poll asked before this window's own
+  // change (it would put the old one back for a moment), nor a phone
+  // (Phone access), which follows the phone, as Station Player's remote does.
+  if (state && state.appearance && !state.remote_view && askedAt >= appearanceChangedAt
+      && state.appearance !== stationTheme.get()) stationTheme.set(state.appearance);
 }
 
 // ---------- server addresses ------------------------------------------------
@@ -1232,6 +1242,21 @@ const SETTINGS_TABS = [
   ["app", "App", "app"],
 ];
 
+// Settings › App › Appearance: light or dark, or the computer's.
+function appearanceSetting() {
+  const choice = el("select", { id: "appearance" },
+    [["system", "Match the computer"], ["light", "Light"], ["dark", "Dark"]].map(([v, words]) => el("option", { value: v }, words)));
+  choice.value = stationTheme.get();
+  choice.addEventListener("change", async () => {
+    const before = stationTheme.get();
+    appearanceChangedAt = performance.now();
+    stationTheme.set(choice.value);
+    try { setState(await api("/api/settings", { appearance: choice.value })); }
+    catch (e) { toast(e.message); stationTheme.set(before); choice.value = before; }
+  });
+  return el("label", { style: "display:flex;gap:8px;align-items:center;margin-bottom:10px" }, "Appearance", choice);
+}
+
 function renderSettings() {
   const own = el("input", { type: "checkbox" });
   own.checked = !!S.state?.open_window;
@@ -1257,6 +1282,7 @@ function renderSettings() {
     updates: () => [updateSettings()],
     app: () => [
       el("p", { class: "help" }, "Station Server runs in the background; this window is how you see it. Closing the window leaves the stations on air. Quit Station Server takes them off air."),
+      appearanceSetting(),
       el("label", { class: "check", style: "display:flex;gap:8px;align-items:center" }, own,
         S.state?.mac_app ? "Open in Station Server's own window, not a browser tab" : "Open in a window of its own (with Chrome, Edge or Brave)"),
       // The Mac app has its own Dock icon already.
@@ -2012,7 +2038,8 @@ addEventListener("beforeinstallprompt", (e) => {
 
 async function poll() {
   try {
-    setState(await api("/api/state"));
+    const askedAt = performance.now();
+    setState(await api("/api/state"), { askedAt });
     checkListening();
     if (!["new", "edit", "log", "settings", "help"].includes(S.view.type)) render();
     else renderNav();
