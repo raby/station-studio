@@ -6,6 +6,10 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-11-30
+
+Choose light, dark or match the computer, in Settings › Appearance.
+
 ### Added
 
 - Settings › Appearance: Station Studio can match the computer (as
