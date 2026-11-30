@@ -365,12 +365,13 @@ def test_moving_stops_the_app_and_reopens_it_from_applications(mac, downloads, t
     mover = win.mover()
     events = []
     monkeypatch.setattr(mac.module.macmove, "quit_other_copies", lambda app: events.append("others"))
-    mover.copy = lambda: events.append("copy") or tmp_path / "Applications" / "Station Test.app"
+    mover.stage = lambda: events.append("stage")
+    mover.swap = lambda: events.append("swap") or tmp_path / "Applications" / "Station Test.app"
     mover.reopen_after = lambda pid: events.append(("reopen", pid))
     mover.trash_original = lambda: events.append("trash")
     monkeypatch.setattr(win, "serverVersion", lambda: None)
     win.moveNow(mover)
-    assert events == ["others", "copy", ("reopen", mac.module.os.getpid()), "trash"]
+    assert events == ["stage", "others", "swap", ("reopen", mac.module.os.getpid()), "trash"]
     assert stopped == [1] and win.stopped
     mac.AppHelper.callAfter.assert_called_with(mac.AppKit.NSApplication.sharedApplication().terminate_, None)
 
@@ -380,17 +381,19 @@ def test_a_failed_move_says_so_and_leaves_the_app_running(mac, downloads, monkey
     win = window(mac, bundle=make_bundle(downloads), quit_server=lambda: stopped.append(1))
     mover = win.mover()
     win.moving = True
-    monkeypatch.setattr(mac.module.macmove, "quit_other_copies", lambda app: None)
+    quit_others = []
+    monkeypatch.setattr(mac.module.macmove, "quit_other_copies", quit_others.append)
 
     def full():
         raise mac.module.macmove.MoveError("Couldn't copy Station Test into /Applications.")
 
-    mover.copy = full
+    mover.stage = full
     win.moveNow(mover)
     func, app, message, detail = mac.AppHelper.callAfter.call_args.args
     assert func == mac.module.macmove.tell and message == "Couldn't move Station Test"
     assert detail.startswith("Couldn't copy Station Test into /Applications. You can quit Station Test")
     assert stopped == [] and not win.stopped and not win.moving
+    assert quit_others == []  # the copy failed first: nothing else was quit
 
 
 def test_the_pages_button_where_the_app_cant_tell_where_it_is_says_how(mac, monkeypatch):

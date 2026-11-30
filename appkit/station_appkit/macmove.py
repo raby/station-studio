@@ -204,12 +204,17 @@ class Move:
                        else " The copy already there goes in the Trash.")
         return f"Move {name} to your Applications folder?", detail
 
-    def copy(self) -> Path:
-        """Copy the app into Applications, replacing what's there. The
-        running app carries on until it quits; returns where the moved app
-        is."""
+    @property
+    def staged(self) -> Path:
+        """Where the copy is made, beside where it goes."""
+        return self.folder / f".{self.app.name} moving.app"
+
+    def stage(self) -> None:
+        """Copy the app in beside where it goes, without the quarantine
+        flag, and check it came out whole: the slow part, and the one that
+        can fail (a full disk, say), done before anything else is quit."""
         source = self.original if self.original.exists() else self.bundle
-        new = self.folder / f".{self.app.name} moving.app"
+        new = self.staged
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
             shutil.rmtree(new, ignore_errors=True)
@@ -219,13 +224,6 @@ class Move:
             self._run(["xattr", "-dr", QUARANTINE, str(new)], capture_output=True, timeout=60)
             if bundle_version(new) != self.app.version:
                 raise MoveError(f"The copy in {self.folder} didn't come out whole.")
-            binned = self._trash(self.dest) if self.dest.exists() else None
-            try:
-                new.rename(self.dest)
-            except OSError:
-                if binned and binned.exists() and not self.dest.exists():
-                    shutil.move(str(binned), str(self.dest))  # back out of the Trash, as it was
-                raise
         except subprocess.CalledProcessError as exc:
             shutil.rmtree(new, ignore_errors=True)
             said = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
@@ -238,7 +236,33 @@ class Move:
         except MoveError:
             shutil.rmtree(new, ignore_errors=True)
             raise
+
+    def swap(self) -> Path:
+        """Put the staged copy in place, the one there before going in the
+        Trash (and coming back if the new one can't take its place); once
+        any other copy has quit. Returns where the moved app is."""
+        new = self.staged
+        try:
+            binned = self._trash(self.dest) if self.dest.exists() else None
+            try:
+                new.rename(self.dest)
+            except OSError:
+                if binned and binned.exists() and not self.dest.exists():
+                    shutil.move(str(binned), str(self.dest))  # back out of the Trash, as it was
+                raise
+        except OSError as exc:
+            shutil.rmtree(new, ignore_errors=True)
+            raise MoveError(f"Couldn't move {self.app.name} into {self.folder} ({exc}).") from exc
         return self.dest
+
+    def unstage(self) -> None:
+        """Throw away a staged copy that won't be used."""
+        shutil.rmtree(self.staged, ignore_errors=True)
+
+    def copy(self) -> Path:
+        """stage() then swap(), for when nothing else needs quitting."""
+        self.stage()
+        return self.swap()
 
     def trash_original(self) -> None:
         """Put the one in Downloads in the Trash (a move, not a second
@@ -377,19 +401,24 @@ def offer(app: App, bundle: Path | None, quit_running=lambda: None, env=None, mo
         if answer != "move":
             logger.info("%s stays in %s for now", app.name, move.original.parent)
             return False
+        move.stage()
         (quit_others or quit_other_copies)(app)
         quit_running()
-        dest = move.copy()
+        dest = move.swap()
         move.reopen_after(os.getpid() if pid is None else pid)
         move.trash_original()
     except MoveError as exc:
         logger.warning("Moving %s failed: %s", app.name, exc)
+        if move is not None:
+            move.unstage()
         if not answer_from(app, env):
             (teller or tell)(app, f"Couldn't move {app.name}",
                              f"{exc} You can drag {app.name} into Applications yourself, then open it from there.")
         return False
     except Exception:  # never stop the app opening over this
         logger.exception("Moving %s failed", app.name)
+        if move is not None:
+            move.unstage()
         return False
     logger.info("Moved %s to %s; it opens from there once this has quit", app.name, dest)
     return True

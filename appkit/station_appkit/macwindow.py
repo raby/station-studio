@@ -618,10 +618,12 @@ class StationAppWindow(AppKit.NSObject):
     def moveNow(self, mover):
         name = self.APP.name
         try:
+            mover.stage()  # first: if it fails, nothing has been quit
             macmove.quit_other_copies(self.APP)
-            mover.copy()
+            mover.swap()
         except macmove.MoveError as exc:
             logger.warning("Moving %s failed: %s", name, exc)
+            mover.unstage()
             self.moving = False
             AppHelper.callAfter(macmove.tell, self.APP, f"Couldn't move {name}",
                                 f"{exc} You can quit {name}, drag it into Applications yourself "
@@ -629,6 +631,7 @@ class StationAppWindow(AppKit.NSObject):
             return
         except Exception as exc:
             logger.exception("Moving %s failed", name)
+            mover.unstage()
             self.moving = False
             AppHelper.callAfter(macmove.tell, self.APP, f"Couldn't move {name}", str(exc))
             return

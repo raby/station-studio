@@ -287,7 +287,7 @@ def test_a_copy_that_cant_take_the_old_ones_place_puts_the_old_one_back(home, tm
         return real_rename(self, target)
 
     monkeypatch.setattr(Path, "rename", refuse)
-    with pytest.raises(macmove.MoveError, match="Operation not permitted"):
+    with pytest.raises(macmove.MoveError, match=r"Couldn't move Station Test into .* \(Operation not permitted\)\."):
         move.copy()
     assert macmove.bundle_version(old) == "1.1.0"  # back out of the Trash
     assert not (tmp_path / "Applications" / ".Station Test moving.app").exists()
@@ -344,9 +344,11 @@ class Offer:
 
 def test_offer_moves_when_asked_to(home, tmp_path):
     offer = Offer(home, tmp_path, make_app(home / "Downloads"))
+    stage = offer.move.stage
+    offer.move.stage = lambda: (offer.events.append("stage"), stage())
     assert offer() is True
     assert offer.events == [("ask", "Move Station Test to your Applications folder?"),
-                            "quit others", "quit running", ("reopen", 99), "trash"]
+                            "stage", "quit others", "quit running", ("reopen", 99), "trash"]
     assert (tmp_path / "Applications" / "Station Test.app").exists()
 
 
@@ -382,6 +384,7 @@ def test_the_answer_can_come_from_the_environment(home, tmp_path):
 def test_a_failed_move_says_so_and_carries_on(home, tmp_path):
     offer = Offer(home, tmp_path, make_app(home / "Downloads"), run=Runner(fail="ditto"))
     assert offer() is False
+    assert "quit others" not in offer.events and "quit running" not in offer.events  # the copy failed first
     tell = offer.events[-1]
     assert tell[0] == "tell" and tell[1] == "Couldn't move Station Test"
     assert tell[2].endswith("You can drag Station Test into Applications yourself, then open it from there.")
@@ -398,7 +401,8 @@ def test_another_copy_that_wont_quit_stops_the_move(home, tmp_path):
                            asker=lambda *a: True, teller=lambda app, m, d: offer.events.append(d))
     assert result is False
     assert offer.events[-1].startswith("The other Station Test that's open didn't quit.")
-    assert not (tmp_path / "Applications").exists()
+    assert not (tmp_path / "Applications" / ".Station Test moving.app").exists()  # the copy thrown away
+    assert not (tmp_path / "Applications" / "Station Test.app").exists()
 
 
 def test_anything_unexpected_never_stops_the_app_opening(home, tmp_path, caplog):
