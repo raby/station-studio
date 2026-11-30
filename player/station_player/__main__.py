@@ -185,8 +185,8 @@ def _app_on_mac() -> bool:
 def _misplaced() -> bool:
     """The Mac app opened from the disk image (or from Downloads, which
     macOS runs from a temporary copy): what it sets up stops working."""
-    exe = str(sys.executable)
-    return bundled() and sys.platform == "darwin" and (exe.startswith("/Volumes/") or "/AppTranslocation/" in exe)
+    from station_appkit.macmove import cannot_update_here
+    return bundled() and sys.platform == "darwin" and cannot_update_here(sys.executable)
 
 
 def _start_detached(port: int, sources: list[str], url: str, station: str | None = None) -> bool:

@@ -83,12 +83,14 @@ quit_app() {  # quit_app <folder it runs from>
 }
 
 # ---- 1. As the Finder shows it -------------------------------------------------------
+dark() {  # dark true|false: the Mac's Appearance
+  osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1" || true
+  sleep 2
+}
 finder_picture dmg-light
-defaults write -g AppleInterfaceStyle Dark
-killall Finder || true; sleep 3
+dark true
 finder_picture dmg-dark
-defaults delete -g AppleInterfaceStyle || true
-killall Finder || true; sleep 3
+dark false
 
 MNT=$(attach -nobrowse -readonly -noautoopen)
 trap 'pkill -f "$NAME.app/Contents/MacOS/" || true; hdiutil detach "$MNT" -force >/dev/null 2>&1 || true; log_tail' EXIT
