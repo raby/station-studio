@@ -143,6 +143,17 @@ def test_no_question_when_applications_has_a_newer_one(home, tmp_path):
     assert not move.worth_asking()
 
 
+def test_what_to_say_when_applications_has_a_newer_one(home, tmp_path):
+    move = mover(home, tmp_path, make_app(home / "Downloads"))
+    assert move.newer_there() is None  # nothing there
+    make_app(tmp_path / "Applications", version="1.2.0")
+    assert move.newer_there() is None  # the same version: ask, as usual
+    shutil.rmtree(tmp_path / "Applications" / "Station Test.app")
+    make_app(tmp_path / "Applications", version="1.3.0")
+    assert move.newer_there() == ("Station Test 1.3.0 is in your Applications folder already, newer than this "
+                                  "1.2.0. Quit this one and open that one instead.")
+
+
 def test_no_question_in_applications(home, tmp_path):
     move = mover(home, tmp_path, make_app(tmp_path / "Applications"))
     assert move.place is None and not move.worth_asking()

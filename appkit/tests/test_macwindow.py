@@ -404,3 +404,21 @@ def test_the_pages_button_where_the_app_cant_tell_where_it_is_says_how(mac, monk
     assert told == ["Quit Station Test, drag it into Applications and open it from there."]
     win.moveToApplications_(object())  # a menu (there's none in Applications): nothing
     assert len(told) == 1
+
+
+def test_a_newer_one_in_applications_isnt_replaced_by_this_older_one(mac, downloads, tmp_path, monkeypatch):
+    import plistlib
+    newer = tmp_path / "Applications" / "Station Test.app"
+    (newer / "Contents").mkdir(parents=True)
+    with open(newer / "Contents" / "Info.plist", "wb") as f:
+        plistlib.dump({"CFBundleShortVersionString": "1.3.0"}, f)
+    monkeypatch.setattr(mac.module.macmove, "applications_folder", lambda home=None, override=None: tmp_path / "Applications")
+    told, asked = [], []
+    monkeypatch.setattr(mac.module.macmove, "tell", lambda app, message, detail: told.append(message))
+    win = window(mac, bundle=make_bundle(downloads))
+    win.askMove = lambda message, detail: asked.append(message) or True
+    win.buildMenus()
+    assert "Move to Applications…" not in titles(mac)
+    win.moveToApplications_(None)  # the page's button
+    assert told == ["A newer Station Test is in Applications"] and asked == []
+    assert not win.moving

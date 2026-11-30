@@ -213,7 +213,8 @@ class StationAppWindow(AppKit.NSObject):
             None,
             item("Settings…", "openSettings:", ",", CMD, self),
             item("Check for Updates…", "openUpdates:", "", None, self),
-            *([item("Move to Applications…", "moveToApplications:", "", None, self)] if self.mover() else []),
+            *([item("Move to Applications…", "moveToApplications:", "", None, self)]
+              if self.mover() and self.mover().worth_asking() else []),
             None,
             item(f"Hide {name}", "hide:", "h", CMD),
             item("Hide Others", "hideOtherApplications:", "h", CMD | OPT),
@@ -600,6 +601,10 @@ class StationAppWindow(AppKit.NSObject):
                 macmove.tell(self.APP, f"Move {self.APP.name} to your Applications folder",
                              f"Quit {self.APP.name}, drag it into Applications and open it from there.")
             return
+        newer = mover.newer_there()
+        if newer:  # moving would put this older one in its place
+            macmove.tell(self.APP, f"A newer {self.APP.name} is in Applications", newer)
+            return
         if not self.askMove(*mover.question()):
             return
 
@@ -641,8 +646,9 @@ class StationAppWindow(AppKit.NSObject):
             self.opts["quit_server"]()
         except Exception as exc:
             logger.warning("Could not stop %s: %s", name, exc)
-        # Gone before the moved app opens, so it starts its own.
-        end = time.monotonic() + 20
+        # Gone before the moved app opens, so it starts its own (Station
+        # Server may take a while, taking stations off air).
+        end = time.monotonic() + 60
         while self.serverVersion() is not None and time.monotonic() < end:
             time.sleep(0.25)
         mover.trash_original()

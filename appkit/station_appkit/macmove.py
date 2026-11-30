@@ -193,6 +193,15 @@ class Move:
         there = self.replacing
         return not (there and updates.is_newer(there, self.app.version))
 
+    def newer_there(self) -> str | None:
+        """What to say instead of asking, when Applications has a newer
+        version already (see worth_asking); else None."""
+        there = self.replacing
+        if self.place is None or not there or not updates.is_newer(there, self.app.version):
+            return None
+        return (f"{self.app.name} {there} is in your Applications folder already, newer than this "
+                f"{self.app.version}. Quit this one and open that one instead.")
+
     def question(self) -> tuple[str, str]:
         """The dialog's message and detail."""
         name = self.app.name
