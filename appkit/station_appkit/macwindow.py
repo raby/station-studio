@@ -593,7 +593,12 @@ class StationAppWindow(AppKit.NSObject):
         asks, then (once anything the app asks before quitting is
         answered) moves it and opens it again from Applications."""
         mover = self.mover()
-        if mover is None or self.moving:
+        if self.moving:
+            return
+        if mover is None:
+            if sender is None and self.opts.get("bundle"):  # the page's button, though it couldn't tell
+                macmove.tell(self.APP, f"Move {self.APP.name} to your Applications folder",
+                             f"Quit {self.APP.name}, drag it into Applications and open it from there.")
             return
         if not self.askMove(*mover.question()):
             return

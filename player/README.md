@@ -36,7 +36,8 @@ has downloads that carry everything they need, Python included:
 
 - **Mac:** `StationPlayer-<version>-mac-apple-silicon.dmg` for Macs with
   an M chip (2020 on), `-mac-intel.dmg` for older ones. Open it and drag
-  Station Player into Applications. It isn't signed with a paid Apple
+  Station Player into Applications (opened straight from the disk image,
+  it offers to move itself there). It isn't signed with a paid Apple
   certificate, so the first time macOS says it can't check it: open
   **System Settings › Privacy & Security**, scroll down and press
   **Open Anyway** (once).

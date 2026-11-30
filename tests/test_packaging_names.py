@@ -140,10 +140,12 @@ def test_the_disk_image_is_laid_out_and_moving_out_of_it_is_checked(key):
     assert "python -m dmgbuild -s packaging/dmg/settings.py" in workflow
     assert f'-D app="build/dist/{app.name}.app"' in workflow
     assert "hdiutil create" not in workflow
-    move = workflow.split("name: open the .dmg, and Move to Applications", 1)[1].split("\n      - ", 1)[0]
-    assert f'--env "{app.env_prefix}_MOVE=move"' in move
-    assert f'--env "{app.env_prefix}_APPLICATIONS=$APPS"' in move
-    assert f"http://127.0.0.1:{app.port}/" in move
+    spec = (ROOT / APPS[key][2]).read_text()
+    bundle_id = re.search(r'bundle_identifier="([^"]+)"', spec).group(1)
+    assert (f'bash packaging/dmg/check_dmg.sh "{app.name}" {app.env_prefix} {bundle_id} '
+            f"http://127.0.0.1:{app.port}/") in workflow
+    check = (ROOT / "packaging" / "dmg" / "check_dmg.sh").read_text()
+    assert '--env "${PREFIX}_MOVE=move"' in check and '"${PREFIX}_APPLICATIONS=$APPS"' in check
     if key != "studio":  # Studio's workflow runs for any change under packaging/
         assert "      - 'packaging/dmg/**'" in workflow
 

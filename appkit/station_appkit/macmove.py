@@ -60,14 +60,16 @@ def cannot_update_here(bundle: Path | str) -> bool:
     return path.startswith("/Volumes/") or "/AppTranslocation/" in path
 
 
-def place(bundle: Path, original: Path | None = None, home: Path | None = None) -> str | None:
-    """Where the app runs from, in words for the question ("the disk
+def place(bundle: Path, original: Path | None = None, home: Path | None = None,
+          disk_image: bool = True) -> str | None:
+    """Where the app runs from, in words for the question ("its disk
     image"), when it should offer to move; None anywhere else (in
-    Applications, or somewhere chosen on purpose)."""
+    Applications, or somewhere chosen on purpose). `disk_image`: whether
+    the /Volumes/… it's on is a disk image, not a disk plugged in."""
     home = home or Path.home()
     where = original or bundle
     if where.as_posix().startswith("/Volumes/"):
-        return "its disk image"
+        return "its disk image" if disk_image else "another disk"
     downloads = home / "Downloads"
     if where.parent == downloads or downloads in where.parents:
         return "your Downloads folder"
@@ -128,14 +130,29 @@ def volume_of(path: Path) -> Path | None:
     return None
 
 
-def default_trash(path: Path) -> None:  # pragma: no cover - needs a Mac
-    """Into the Trash, where the person can get it back."""
+def disk_image_mounts(run=subprocess.run) -> set[str]:
+    """Where the disk images open now are (/Volumes/Station Studio), from
+    hdiutil: so a disk plugged in is never ejected."""
+    try:
+        out = run(["hdiutil", "info", "-plist"], check=True, capture_output=True, timeout=30).stdout
+        info = plistlib.loads(out)
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, plistlib.InvalidFileException) as exc:
+        logger.warning("Couldn't list the disk images open: %s", exc)
+        return set()
+    return {str(e["mount-point"]) for image in info.get("images", []) for e in image.get("system-entities", [])
+            if e.get("mount-point")}
+
+
+def default_trash(path: Path) -> Path:  # pragma: no cover - needs a Mac
+    """Into the Trash, where the person can get it back; returns where it
+    went."""
     import Foundation
 
-    ok, _url, error = Foundation.NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(
+    ok, url, error = Foundation.NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(
         Foundation.NSURL.fileURLWithPath_(str(path)), None, None)
     if not ok:
         raise OSError(str(error.localizedDescription()) if error is not None else f"couldn't put {path} in the Trash")
+    return Path(str(url.path())) if url is not None else path
 
 
 class Move:
@@ -151,10 +168,13 @@ class Move:
         self.dest = self.folder / f"{app.name}.app"
         self._run = run
         self._trash = trash or default_trash
+        volume = volume_of(self.original)
+        # The disk image to eject once moved; None for a disk plugged in.
+        self.disk_image = volume if volume and volume.as_posix() in disk_image_mounts(run) else None
 
     @property
     def place(self) -> str | None:
-        return place(self.bundle, self.original, self.home)
+        return place(self.bundle, self.original, self.home, disk_image=self.disk_image is not None)
 
     @property
     def replacing(self) -> str | None:
@@ -199,9 +219,13 @@ class Move:
             self._run(["xattr", "-dr", QUARANTINE, str(new)], capture_output=True, timeout=60)
             if bundle_version(new) != self.app.version:
                 raise MoveError(f"The copy in {self.folder} didn't come out whole.")
-            if self.dest.exists():
-                self._trash(self.dest)
-            new.rename(self.dest)
+            binned = self._trash(self.dest) if self.dest.exists() else None
+            try:
+                new.rename(self.dest)
+            except OSError:
+                if binned and binned.exists() and not self.dest.exists():
+                    shutil.move(str(binned), str(self.dest))  # back out of the Trash, as it was
+                raise
         except subprocess.CalledProcessError as exc:
             shutil.rmtree(new, ignore_errors=True)
             said = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
@@ -218,8 +242,9 @@ class Move:
 
     def trash_original(self) -> None:
         """Put the one in Downloads in the Trash (a move, not a second
-        copy); a disk image is ejected instead (reopen_script). Done last,
-        just before the app quits, since the app is running from it."""
+        copy); a disk image is ejected instead (reopen_script), and one on
+        a disk plugged in is left there. Done last, just before the app
+        quits, since the app is running from it."""
         if volume_of(self.original) is not None or translocated(self.original) or self.original == self.dest:
             return
         if not self.original.exists():
@@ -231,15 +256,17 @@ class Move:
 
     def reopen_script(self, pid: int) -> str:
         """Shell script run once the app (process `pid`) has quit: ejects
-        the disk image it came from, if it did, and opens the moved app."""
+        the disk image it came from, if it did, and opens the moved app
+        (without the answers a test gave this one: see answer_from)."""
         q = shlex.quote
-        volume = volume_of(self.original)
-        eject = (f"for n in 1 2 3 4 5 6 7 8 9 10; do hdiutil detach {q(volume.as_posix())} -quiet && break; sleep 1; done\n"
-                 if volume else "")
+        image = self.disk_image
+        eject = (f"for n in 1 2 3 4 5 6 7 8 9 10; do hdiutil detach {q(image.as_posix())} -quiet && break; sleep 1; done\n"
+                 if image else "")
+        forget = f"unset {self.app.env_prefix}_MOVE {self.app.env_prefix}_APPLICATIONS\n" if self.app.env_prefix else ""
         return f"""#!/bin/sh
 i=0
 while kill -0 {pid} 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done
-{eject}/usr/bin/open {q(self.dest.as_posix())}
+{eject}{forget}/usr/bin/open {q(self.dest.as_posix())}
 rm -f "$0"
 """
 
@@ -292,8 +319,9 @@ def quit_other_copies(app: App, wait: float = QUIT_WAIT) -> None:  # pragma: no 
 
 
 def answer_from(app: App, env=None) -> str | None:
-    """<ENV_PREFIX>_MOVE (move or stay) answers instead of the dialog: for
-    the installers workflow's check of the disk image."""
+    """<ENV_PREFIX>_MOVE (move or stay) answers instead of the dialog, and
+    <ENV_PREFIX>_APPLICATIONS says where to (offer): for the installers
+    workflow's check of the disk image. The moved app doesn't get them."""
     env = os.environ if env is None else env
     answer = env.get(f"{app.env_prefix}_MOVE", "").strip().lower() if app.env_prefix else ""
     return answer if answer in ("move", "stay") else None
@@ -309,8 +337,8 @@ def ask(app: App, message: str, detail: str) -> bool:  # pragma: no cover - need
     alert = AppKit.NSAlert.alloc().init()
     alert.setMessageText_(message)
     alert.setInformativeText_(detail)
-    alert.addButtonWithTitle_("Move and Reopen")
-    alert.addButtonWithTitle_("Not Now")
+    alert.addButtonWithTitle_("Move and Reopen")  # Return
+    alert.addButtonWithTitle_("Not Now").setKeyEquivalent_("\x1b")  # Esc
     return alert.runModal() == AppKit.NSAlertFirstButtonReturn
 
 

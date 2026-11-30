@@ -74,6 +74,12 @@ function moveFirstText() {
     : "To update, quit Station Player, drag it into your Applications folder and open it from there.";
 }
 
+// The same, for Settings › App, with or without a new version out.
+function movedFirstSettingsText() {
+  return "Station Player is open from its disk image or Downloads, where Update now and start at login can't work."
+    + (NATIVE ? "" : " Quit Station Player, drag it into your Applications folder and open it from there.");
+}
+
 // What the new version (and any between) changes, from its release notes:
 // folded away under "What's new" until asked for.
 function whatsNewNotes(releases) {

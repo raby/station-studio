@@ -44,7 +44,8 @@ def _run(native: bool, steps: str):
         pytest.skip("needs Node.js")
     src = APP_JS.read_text(encoding="utf-8")
     parts = []
-    for name in ("el", "renderUpdate", "moveFirstText", "whatsNewNotes", "updateFailure", "updateStageText"):
+    for name in ("el", "renderUpdate", "moveFirstText", "movedFirstSettingsText", "whatsNewNotes", "updateFailure",
+                 "updateStageText"):
         found = re.search(rf"^function {name}\(.*?^}}\n", src, re.S | re.M)
         assert found, name
         parts.append(found.group(0))
@@ -81,3 +82,11 @@ def test_in_applications_the_note_updates_as_before():
     """)
     assert out["names"] == ["Update now", "Not now"]
     assert "Applications" not in out["text"]
+
+
+def test_settings_say_why_in_the_window_and_how_in_a_tab():
+    inside = _run(True, "console.log(JSON.stringify(movedFirstSettingsText()));")
+    assert inside == ("Station Server is open from its disk image or Downloads, where Update now and start at login "
+                      "can't work.")
+    tab = _run(False, "console.log(JSON.stringify(movedFirstSettingsText()));")
+    assert tab.endswith(" Quit Station Server, drag it into your Applications folder and open it from there.")

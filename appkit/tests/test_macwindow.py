@@ -391,3 +391,13 @@ def test_a_failed_move_says_so_and_leaves_the_app_running(mac, downloads, monkey
     assert func == mac.module.macmove.tell and message == "Couldn't move Station Test"
     assert detail.startswith("Couldn't copy Station Test into /Applications. You can quit Station Test")
     assert stopped == [] and not win.stopped and not win.moving
+
+
+def test_the_pages_button_where_the_app_cant_tell_where_it_is_says_how(mac, monkeypatch):
+    told = []
+    monkeypatch.setattr(mac.module.macmove, "tell", lambda app, message, detail: told.append(detail))
+    win = window(mac, bundle=mac.module.Path("/Applications/Station Test.app"))
+    win.moveToApplications_(None)  # the page's button
+    assert told == ["Quit Station Test, drag it into Applications and open it from there."]
+    win.moveToApplications_(object())  # a menu (there's none in Applications): nothing
+    assert len(told) == 1

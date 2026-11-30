@@ -208,58 +208,11 @@ jobs:
 
       - name: open the .dmg, and Move to Applications
         if: matrix.kind == 'mac'
+        # Pictures of it in the Finder, the question on opening it, and the
+        # move into Applications (packaging/dmg/check_dmg.sh).
         run: |
-          set -e
-          DMG="out/StationPlayer-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg"
-          # A picture of the disk image as the Finder shows it, for the eye
-          # (uploaded with the build); not a check.
-          SHOT=$(hdiutil attach -noautoopen "$DMG" | awk -F'\t' '/\/Volumes\//{print $NF}')
-          open "$SHOT"; sleep 4
-          python - "$RUNNER_TEMP/dmg.rect" "Station Player" <<'PY' || echo "no Finder window to show"
-          import sys
-          import Quartz
-          wins = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID)
-          ours = [w for w in wins if w.get("kCGWindowOwnerName") == "Finder" and w.get("kCGWindowName") == sys.argv[2]]
-          b = ours[0]["kCGWindowBounds"]
-          open(sys.argv[1], "w").write("%d,%d,%d,%d" % (b["X"], b["Y"], b["Width"], b["Height"]))
-          PY
-          mkdir -p dmg-shots
-          if [ -s "$RUNNER_TEMP/dmg.rect" ]; then
-            screencapture -x -R"$(cat "$RUNNER_TEMP/dmg.rect")" "$RUNNER_TEMP/dmg.png" && \
-              sips -s format jpeg -s formatOptions 70 "$RUNNER_TEMP/dmg.png" --out "dmg-shots/dmg-${{ matrix.arch }}.jpg" >/dev/null || true
-            if sips -Z 600 -s format jpeg -s formatOptions 50 "$RUNNER_TEMP/dmg.png" --out "$RUNNER_TEMP/dmg-small.jpg" >/dev/null; then
-              echo "dmg-screenshot-base64-start"; base64 -i "$RUNNER_TEMP/dmg-small.jpg" | tr -d '\n'; echo; echo "dmg-screenshot-base64-end"
-            fi
-          fi
-          hdiutil detach "$SHOT" -force >/dev/null || true
-          sleep 2
-          MNT=$(hdiutil attach -nobrowse -readonly -noautoopen "$DMG" | awk -F'\t' '/\/Volumes\//{print $NF}')
-          echo "mounted at $MNT"; ls -la "$MNT"
-          test -d "$MNT/Station Player.app" && test -L "$MNT/Applications"
-          test -f "$MNT/.background.tiff" || test -f "$MNT/.background.png"
-          test -f "$MNT/.DS_Store"  # where the icons go, and the background
-          # Opened from the disk image, the app moves itself into Applications
-          # (here, a folder of the test's own; the answer comes from the
-          # environment instead of the question), ejects the disk image and
-          # opens again from there (station_appkit/macmove.py).
-          APPS="$RUNNER_TEMP/Applications"
-          mkdir -p "$APPS"
-          MOVED="$APPS/Station Player.app/Contents/MacOS/"
-          trap 'pkill -f "Station Player.app/Contents/MacOS/" || true; hdiutil detach "$MNT" -force >/dev/null 2>&1 || true; for f in "$STATION_PLAYER_HOME/station-player.log" "$HOME/.station-player/station-player.log"; do echo "--- $f"; tail -40 "$f" 2>/dev/null || true; done' EXIT
-          open --env "STATION_PLAYER_MOVE=move" --env "STATION_PLAYER_APPLICATIONS=$APPS" --env "STATION_PLAYER_HOME=$STATION_PLAYER_HOME" "$MNT/Station Player.app"
-          for i in $(seq 1 120); do pgrep -f "$MOVED" >/dev/null && break; sleep 1; done
-          pgrep -fl "Station Player" || true
-          pgrep -f "$MOVED" >/dev/null || { echo "the moved app didn't open"; exit 1; }
-          test "$(plutil -extract CFBundleShortVersionString raw "$APPS/Station Player.app/Contents/Info.plist")" = "${{ steps.version.outputs.version }}"
-          if xattr -p com.apple.quarantine "$APPS/Station Player.app" 2>/dev/null; then echo "the moved app is still quarantined"; exit 1; fi
-          for i in $(seq 1 30); do [ -d "$MNT" ] || break; sleep 1; done
-          if [ -d "$MNT" ]; then echo "the disk image wasn't ejected"; exit 1; fi
-          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8765/api/state >/dev/null && break; sleep 1; done
-          curl -sf http://127.0.0.1:8765/api/state >/dev/null || { echo "the moved app's helper didn't start"; exit 1; }
-          osascript -e 'tell application id "io.github.raby.StationPlayer" to quit'
-          for i in $(seq 1 30); do pgrep -f "$MOVED" >/dev/null || break; sleep 1; done
-          if pgrep -f "$MOVED" >/dev/null; then echo "the moved app didn't quit"; exit 1; fi
-          echo "Move to Applications OK"
+          bash packaging/dmg/check_dmg.sh "Station Player" STATION_PLAYER io.github.raby.StationPlayer http://127.0.0.1:8765/api/state \
+            "out/StationPlayer-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg"
 
       - uses: actions/upload-artifact@v6
         if: always() && matrix.kind == 'mac'

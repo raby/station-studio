@@ -140,6 +140,13 @@ function checkbox(key, label, checked, change) {
     el("span", {}, label));
 }
 
+// Start at login can't work from the disk image (station_appkit.login):
+// greyed out until the app has moved into Applications.
+function withMoveFirst(label) {
+  if (S.lib.move_first) label.querySelector("input").disabled = true;
+  return label;
+}
+
 // Shortcuts and start-at-login, worded for the computer it runs on.
 function appSection() {
   const d = S.lib.desktop;
@@ -196,7 +203,7 @@ function appSection() {
       "Open Station Player like any other app, without a terminal. Turn these off before uninstalling.") : null,
     el("div", { class: "checks" },
       d && d.supported && !d.bundled ? checkbox("shortcut", where, d.shortcut, desktopChange("shortcut")) : null,
-      d && d.supported ? checkbox("login", "Start Station Player in the background when I log in", d.login, desktopChange("login")) : null,
+      d && d.supported ? withMoveFirst(checkbox("login", "Start Station Player in the background when I log in", d.login, desktopChange("login"))) : null,
       S.lib.mac_app ? checkbox("window", "Open in Station Player's own window, not a browser tab",
         S.lib.config.own_window !== false, windowChange)
         : browser ? checkbox("window", `Open in a window of its own (using ${browser}), not a browser tab`,
@@ -252,7 +259,7 @@ function updateSettings() {
   return el("div", { id: "update-settings", class: "update-settings" },
     el("p", { role: "status" }, line),
     u && u.stage === "failed" ? updateFailure(u) : null,
-    S.lib.move_first ? el("p", { class: "help", id: "move-first" }, moveFirstText()) : null,
+    S.lib.move_first ? el("p", { class: "help", id: "move-first" }, movedFirstSettingsText()) : null,
     el("div", { class: "row" },
       S.lib.move_first && NATIVE && !busy ? el("button", {
         type: "button", class: "btn primary", id: "btn-move", onclick: () => tellApp("move"),

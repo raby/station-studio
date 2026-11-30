@@ -26,7 +26,8 @@ every pull request that changes Station Server: open the pull request's
 *Checks* › **Station Server installers** run, and download from its
 *Artifacts*.
 
-- **Mac:** open the `.dmg` and drag Station Server to Applications. The
+- **Mac:** open the `.dmg` and drag Station Server to Applications
+  (opened straight from the disk image, it offers to move itself there). The
   first time, macOS says it can't check the app: open System Settings ›
   Privacy & Security and click **Open Anyway** (the app isn't signed with
   a paid Apple certificate).

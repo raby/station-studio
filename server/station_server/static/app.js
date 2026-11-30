@@ -341,6 +341,12 @@ function moveFirstText() {
     : "To update, quit Station Server, drag it into your Applications folder and open it from there.";
 }
 
+// The same, for Settings, with or without a new version out.
+function movedFirstSettingsText() {
+  return "Station Server is open from its disk image or Downloads, where Update now and start at login can't work."
+    + (NATIVE ? "" : " Quit Station Server, drag it into your Applications folder and open it from there.");
+}
+
 // What the new version (and any between) changes, from its release notes:
 // folded away under "What's new" until asked for. The note is redrawn with
 // every state, so whether it's open is kept here.
@@ -436,7 +442,7 @@ function updateSettings() {
   return el("div", { id: "update-settings", class: "update-settings" },
     el("p", { role: "status" }, line),
     u && u.stage === "failed" ? updateFailure(u) : null,
-    S.state?.move_first ? el("p", { class: "help", id: "move-first" }, moveFirstText()) : null,
+    S.state?.move_first ? el("p", { class: "help", id: "move-first" }, movedFirstSettingsText()) : null,
     el("div", { class: "row" },
       S.state?.move_first && NATIVE && !busy ? el("button", {
         type: "button", class: "btn primary", id: "btn-move", onclick: () => tellApp("move"),
@@ -1286,6 +1292,9 @@ function renderSettings() {
   });
   const login = el("input", { type: "checkbox" });
   login.checked = !!S.state?.login;
+  // It can't work from the disk image (station_appkit.login): greyed out
+  // until Station Server has moved into Applications.
+  login.disabled = !!S.state?.move_first;
   login.addEventListener("change", async () => {
     try { setState(await api("/api/settings", { login: login.checked })); toast("Saved"); } catch (e) { toast(e.message); login.checked = !login.checked; }
   });
@@ -1293,6 +1302,7 @@ function renderSettings() {
     startup: () => [
       el("h2", {}, "Start when this computer starts"),
       el("label", { class: "check", style: "display:flex;gap:8px;align-items:center" }, login, "Start Station Server when I log in"),
+      S.state?.move_first ? el("p", { class: "help" }, movedFirstSettingsText()) : null,
       el("p", { class: "help" }, "Turn this on for the station's computer: after a restart, a power cut or Windows updates, Station Server starts in the background and the stations that were on air go back on air, with no window until you open one. On a Mac it is also started again if it ever stops unexpectedly. For a computer nobody logs in to, set Windows or macOS to log in automatically."),
     ],
     alerts: () => [alertsSettings()],

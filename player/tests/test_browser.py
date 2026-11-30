@@ -2724,8 +2724,10 @@ def test_run_from_its_disk_image_the_mac_app_moves_before_it_updates(browser, pl
         note.get_by_role("button", name="Move to Applications").click()
         assert pg.evaluate("told.filter((m) => m === 'move').length") == 1
         open_settings(pg, "app")
-        sync_api.expect(pg.locator("#move-first")).to_be_visible()
+        sync_api.expect(pg.locator("#move-first")).to_contain_text(
+            "Station Player is open from its disk image or Downloads, where Update now and start at login can't work.")
         sync_api.expect(pg.locator("#btn-update")).to_have_count(0)
+        sync_api.expect(pg.locator('#view input[data-key="login"]')).to_be_disabled()
         pg.locator("#btn-move").click()
         assert pg.evaluate("told.filter((m) => m === 'move').length") == 2
         # Without the app's window (a browser tab): how to move it, and no button.

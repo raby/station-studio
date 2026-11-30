@@ -25,13 +25,19 @@ def make_app(folder: Path, version: str = "1.2.0", name: str = "Station Test.app
 
 
 class Runner:
-    """ditto and xattr, as far as a test needs them."""
+    """ditto, xattr and hdiutil info, as far as a test needs them. The disk
+    images open are `images` (mount points)."""
 
-    def __init__(self, fail: str | None = None):
+    def __init__(self, fail: str | None = None, images=("/Volumes/Station Test",)):
         self.calls = []
         self.fail = fail
+        self.images = images
 
     def __call__(self, cmd, **kwargs):
+        if cmd[:2] == ["hdiutil", "info"]:
+            entities = [{"mount-point": m} for m in self.images]
+            return subprocess.CompletedProcess(cmd, 0, stdout=plistlib.dumps(
+                {"images": [{"system-entities": [{"content-hint": "GUID_partition_scheme"}, *entities]}]}))
         self.calls.append(cmd)
         if cmd[0] == self.fail:
             raise subprocess.CalledProcessError(1, cmd, stderr=b"ditto: No space left on device\n")
@@ -46,9 +52,11 @@ class Trash:
         self.folder.mkdir(exist_ok=True)
         self.binned = []
 
-    def __call__(self, path: Path):
+    def __call__(self, path: Path) -> Path:
         self.binned.append(path)
-        shutil.move(str(path), str(self.folder / f"{len(self.binned)} {path.name}"))
+        there = self.folder / f"{len(self.binned)} {path.name}"
+        shutil.move(str(path), str(there))
+        return there
 
 
 @pytest.fixture
@@ -179,6 +187,7 @@ def test_a_translocated_app_is_copied_from_where_it_really_is(home, tmp_path):
 def test_the_disk_image_is_left_alone(home, tmp_path, monkeypatch):
     trash = Trash(tmp_path / "Trash")
     move = mover(home, tmp_path, Path("/Volumes/Station Test/Station Test.app"), trash=trash)
+    assert move.disk_image == Path("/Volumes/Station Test")
     move.trash_original()  # ejected instead, once the app has quit
     assert trash.binned == []
 
@@ -234,6 +243,54 @@ def test_the_reopen_script_ejects_the_disk_image_and_opens_the_moved_app(home, t
     assert "hdiutil detach '/Volumes/Station Test' -quiet" in script
     assert f"/usr/bin/open '{(tmp_path / 'Applications' / 'Station Test.app').as_posix()}'" in script
     assert script.index("hdiutil") < script.index("/usr/bin/open")
+
+
+def test_a_disk_plugged_in_is_never_ejected(home, tmp_path):
+    # /Volumes/Backup is a disk, not a disk image: the app on it is copied
+    # into Applications and the disk, and the app on it, are left alone.
+    trash = Trash(tmp_path / "Trash")
+    move = mover(home, tmp_path, Path("/Volumes/Backup/Apps/Station Test.app"), trash=trash)
+    assert move.disk_image is None
+    assert move.place == "another disk"
+    assert "It's open from another disk," in move.question()[1]
+    assert "hdiutil" not in move.reopen_script(4321)
+    move.trash_original()
+    assert trash.binned == []
+
+
+def test_the_disk_images_open_come_from_hdiutil():
+    assert macmove.disk_image_mounts(Runner(images=("/Volumes/A", "/Volumes/B b"))) == {"/Volumes/A", "/Volumes/B b"}
+
+    def broken(cmd, **kwargs):
+        raise subprocess.CalledProcessError(1, cmd)
+
+    assert macmove.disk_image_mounts(broken) == set()  # then nothing is ejected
+    assert macmove.disk_image_mounts(lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=b"junk")) == set()
+
+
+def test_the_reopen_script_doesnt_pass_on_a_tests_answers(home, tmp_path):
+    move = mover(home, tmp_path, make_app(home / "Downloads"))
+    script = move.reopen_script(4321)
+    assert "unset STATION_TEST_MOVE STATION_TEST_APPLICATIONS" in script
+    assert script.index("unset") < script.index("/usr/bin/open")
+
+
+def test_a_copy_that_cant_take_the_old_ones_place_puts_the_old_one_back(home, tmp_path, monkeypatch):
+    trash = Trash(tmp_path / "Trash")
+    old = make_app(tmp_path / "Applications", version="1.1.0")
+    move = mover(home, tmp_path, make_app(home / "Downloads"), trash=trash)
+    real_rename = Path.rename
+
+    def refuse(self, target):
+        if self.name == ".Station Test moving.app":
+            raise OSError("Operation not permitted")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", refuse)
+    with pytest.raises(macmove.MoveError, match="Operation not permitted"):
+        move.copy()
+    assert macmove.bundle_version(old) == "1.1.0"  # back out of the Trash
+    assert not (tmp_path / "Applications" / ".Station Test moving.app").exists()
 
 
 def test_the_reopen_script_from_downloads_has_nothing_to_eject(home, tmp_path):
