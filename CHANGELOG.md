@@ -12,8 +12,9 @@ this project uses semantic versioning.
   (Sunday at 19:00, say) and Station Studio makes the station's next
   week then, exports it to the exports folder, and if you like sends it
   to Station Server. It makes the week after the newest one, or the week
-  after the one Station Server has on air, and never replaces a week
-  that's there already. A time missed while Station Studio wasn't
+  after the one Station Server has on air; a week that's there already
+  isn't made again, so nothing edited is replaced, but it's still
+  exported and sent. A time missed while Station Studio wasn't
   running (the computer asleep or off) runs as soon as it next starts.
   Each run is listed on the station's page with anything that went
   wrong, and Run it now makes the next week straight away.

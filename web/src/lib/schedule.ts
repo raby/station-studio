@@ -19,7 +19,7 @@ export function clockText(iso: string | null | undefined): string {
 /** What a run did, as a sentence. */
 export function runText(run: ScheduleRun): string {
   if (run.status === 'failed' || run.status === 'skipped') return run.message;
-  const parts = [`Week ${run.week} made`];
+  const parts = [run.made === false ? `Week ${run.week} was there already` : `Week ${run.week} made`];
   if (run.exported) parts.push('exported');
   if (run.sent) parts.push('sent to Station Server');
   const said = parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(' and ');

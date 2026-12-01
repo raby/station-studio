@@ -65,7 +65,7 @@ def link(Session, *, station="studio-a", auto=False, address="192.168.1.20:8772"
 def test_the_next_week_is_made_and_exported(world):
     Session, scheduler, clock, tmp = world
     run = scheduler.run("ts")
-    assert run["status"] == "ok" and run["week"] == 1 and run["by"] == "hand"
+    assert run["status"] == "ok" and run["week"] == 1 and run["by"] == "hand" and run["made"] is True
     assert run["message"] == "Week 1 made."
     assert run["exported"] == str(tmp / "exports" / "ts" / "001.xml")
     assert (tmp / "exports" / "ts" / "001.xml").read_bytes().startswith(b"<?xml")
@@ -116,18 +116,28 @@ def test_a_scheduled_week_is_the_same_as_one_made_by_hand(world, tmp_path_factor
     assert by_schedule == by_hand and by_schedule
 
 
-def test_a_week_thats_there_already_is_left_alone(world, monkeypatch):
+def test_a_week_thats_there_already_isnt_made_again_but_is_sent(world, monkeypatch):
     Session, scheduler, clock, tmp = world
     scheduler.run("ts")
+    with Session() as db:
+        playlist = db.query(Playlist).filter_by(week=1).one()
+        made_at, playlist_id = playlist.generated_at, playlist.id
+    (tmp / "exports" / "ts" / "001.xml").unlink()
     link(Session)
     with Session() as db:
-        sched.save(db, "ts", sched.Schedule(on=True, week="after_on_air"), clock())
+        sched.save(db, "ts", sched.Schedule(on=True, week="after_on_air", send=True), clock())
     monkeypatch.setattr(stationserver, "status", lambda db: {
         "connected": True, "stations": [{"id": "studio-a", "name": "Studio A", "week": "000.xml"}]})
+    sent = []
+    monkeypatch.setattr(stationserver, "send_week", lambda db, pid, body=None: sent.append(pid) or {"tracks": 3})
     run = scheduler.run("ts")
-    assert run["status"] == "skipped" and run["week"] == 1
-    assert run["message"] == "Week 1 is there already, so it was left as it is."
+    assert run["status"] == "ok" and run["week"] == 1 and run["made"] is False
+    assert run["message"] == "Week 1 was there already, so it wasn't made again."
+    assert run["playlist_id"] == playlist_id and sent == [playlist_id]  # Station Server may be waiting for it
+    assert (tmp / "exports" / "ts" / "001.xml").exists()
     assert weeks(Session) == [1]
+    with Session() as db:
+        assert db.query(Playlist).filter_by(week=1).one().generated_at == made_at  # not made again
 
 
 def test_the_week_after_station_servers_on_air(world, monkeypatch):
@@ -145,7 +155,7 @@ def test_the_week_after_station_servers_on_air(world, monkeypatch):
 @pytest.mark.parametrize("status, target, says", [
     ({"connected": False, "error": "it didn't answer"}, "studio-a",
      "Station Server didn't answer, so it isn't known which week is on air there: it didn't answer."),
-    ({"connected": True, "stations": []}, "studio-a", "Station Server has no station called 'studio-a' any more"),
+    ({"connected": True, "stations": []}, "studio-a", "The Station Server station this one feeds isn't there any more"),
     ({"connected": True, "stations": [{"id": "studio-a", "name": "Studio A", "week": None}]}, "studio-a",
      "Studio A on Station Server has no week on air"),
     ({"connected": True, "stations": []}, "", "this station doesn't feed a Station Server station"),

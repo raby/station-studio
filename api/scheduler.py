@@ -152,7 +152,7 @@ class Scheduler:
             "by": "schedule" if due else "hand",
             "late": bool(due and sched.late(due, seen or started)),
             "missed": missed,
-            "week": None, "playlist_id": None, "status": "failed", "message": "",
+            "week": None, "playlist_id": None, "made": False, "status": "failed", "message": "",
             "exported": None, "sent": None, "problems": [],
         }
         try:
@@ -189,7 +189,7 @@ class Scheduler:
         at = self.clock()
         return {"at": at.isoformat(timespec="seconds"), "due": due.isoformat(timespec="seconds") if due else None,
                 "by": "schedule" if due else "hand", "late": False, "missed": missed, "week": None,
-                "playlist_id": None, "status": "skipped", "message": message, "exported": None, "sent": None,
+                "playlist_id": None, "made": False, "status": "skipped", "message": message, "exported": None, "sent": None,
                 "problems": []}
 
     def _say(self, slug: str, doing: str) -> None:
@@ -197,14 +197,24 @@ class Scheduler:
             self._running[slug] = doing
 
     def _make(self, db: Session, station: Station, schedule: sched.Schedule, run: dict) -> None:
-        slug = station.slug
         week = self._which_week(db, station, schedule)
         run["week"] = week
-        if db.query(Playlist).filter_by(station_id=station.id, week=week).first() is not None:
-            run["status"] = "skipped"
-            run["message"] = f"Week {week} is there already, so it was left as it is."
+        there = db.query(Playlist).filter_by(station_id=station.id, week=week).first()
+        if there is not None:
+            # Never made again (it may have been edited), but still exported
+            # and sent: Station Server may be waiting for it.
+            run["playlist_id"], run["made"] = there.id, False
+            run["status"], run["message"] = "ok", f"Week {week} was there already, so it wasn't made again."
+            self._deliver(db, station, schedule, run)
             return
+        playlist_id = self._generate(db, station, week)
+        run["playlist_id"], run["made"] = playlist_id, True
+        run["status"], run["message"] = "ok", f"Week {week} made."
+        self._deliver(db, station, schedule, run)
 
+    def _generate(self, db: Session, station: Station, week: int) -> int:
+        """Make the week as the Generate button does; returns its playlist."""
+        slug = station.slug
         # Imported here: the router imports the app's dependencies.
         from api.routers.jobs import begin_generate
 
@@ -232,14 +242,15 @@ class Scheduler:
         if snap.status != "done" or not snap.result:
             said = (snap.error or {}).get("message") or "it stopped"
             raise RunFailed(f"Week {week} couldn't be generated: {said}")
-        result = snap.result
-        run["playlist_id"] = result["playlist_id"]
-        run["status"], run["message"] = "ok", f"Week {week} made."
         db.commit()  # see what the job saved, in a session of its own
+        return snap.result["playlist_id"]
 
+    def _deliver(self, db: Session, station: Station, schedule: sched.Schedule, run: dict) -> None:
+        """Export the run's week, and send it to Station Server if chosen."""
+        slug, week, playlist_id = station.slug, run["week"], run["playlist_id"]
         self._say(slug, f"Exporting week {week}")
         try:
-            path = export_playlist_to_disk(db, result["playlist_id"])
+            path = export_playlist_to_disk(db, playlist_id)
             run["exported"] = str(path)
         except (OSError, ValueError) as exc:
             run["problems"].append(f"It couldn't be exported to the exports folder: {exc}")
@@ -253,8 +264,7 @@ class Scheduler:
                                        "on this page.")
             else:
                 try:
-                    answer = stationserver.send_week(db, result["playlist_id"],
-                                                     path.read_bytes() if path is not None else None)
+                    answer = stationserver.send_week(db, playlist_id, path.read_bytes() if path is not None else None)
                     missing = answer.get("missing") if isinstance(answer.get("missing"), list) else []
                     run["sent"] = {**answer, "missing": missing[:MISSING_KEPT]}
                 except stationserver.LinkError as exc:
@@ -275,8 +285,8 @@ class Scheduler:
                                 f"{': ' + got['error'] if got.get('error') else ''}.")
             row = next((r for r in got.get("stations", []) if r.get("id") == target["station"]), None)
             if row is None:
-                raise RunFailed("Station Server has no station called "
-                                f"{target['station']!r} any more: choose again on this page.")
+                raise RunFailed("The Station Server station this one feeds isn't there any more: choose another "
+                                "on this page.")
             on = _week_no(row.get("week"))
             if on is None:
                 raise RunFailed(f"{row.get('name') or 'That station'} on Station Server has no week on air, so it "

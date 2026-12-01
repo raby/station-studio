@@ -22,6 +22,7 @@ describe('scheduled weeks, in words', () => {
   it('says what a run did', () => {
     expect(runText(run())).toBe('Week 13 made and exported.');
     expect(runText(run({ exported: null }))).toBe('Week 13 made.');
+    expect(runText(run({ made: false }))).toBe('Week 13 was there already and exported.');
     const sent = { station: 'Rebirth', week: '013.xml', replaced: false, tracks: 400, missing_count: 0, missing: [], when: 'next' as const, goes_on: null };
     expect(runText(run({ sent }))).toBe('Week 13 made, exported and sent to Station Server.');
     expect(sentLine(run({ sent }))).toMatch(/^Rebirth, week 13: 400 tracks found/);

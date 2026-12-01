@@ -15,8 +15,9 @@ Which week:
   * "after_on_air": the week after the one Station Server has on air
     for the station it feeds, for a station that sends its weeks there.
 
-A week that's there already is left as it is: a scheduled run only ever
-makes a new week, so it never replaces one that was edited.
+A week that's there already is never made again (it may have been
+edited): it's exported and sent as it is, since Station Server may be
+waiting for it.
 
 Stored as two JSON values in the Config table, apart so that saving a
 schedule and recording a run never write over each other:

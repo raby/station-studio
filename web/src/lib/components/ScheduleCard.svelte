@@ -187,9 +187,9 @@
     </div>
 
     <p class="hint">
-      Each week made is exported to the exports folder, where Station Player and Station Server find it{#if target.auto}, and
-        sent to Station Server, as this station sends each week it exports{/if}. A week that's there already is left as it
-      is. Times go by the clock of the computer Studio runs on{zone}.
+      Each week is exported to the exports folder, where Station Player and Station Server find it{#if target.auto}, and
+        sent to Station Server, as this station sends each week it exports{/if}. A week that's there already isn't made
+      again, so nothing you've edited is replaced. Times go by the clock of the computer Studio runs on{zone}.
     </p>
 
     {#if s.on && view.next_at}

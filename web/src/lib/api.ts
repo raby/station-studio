@@ -2161,8 +2161,11 @@ export interface ScheduleRun {
   missed: number;
   week: number | null;
   playlist_id: number | null;
-  /** `ok`; `problem` (the week was made, but export or sending wasn't);
-   *  `failed` (no week made); `skipped` (the week was there already). */
+  /** Made by this run; false for a week that was there already (never
+   *  made again, but exported and sent). */
+  made?: boolean;
+  /** `ok`; `problem` (the week's there, but export or sending wasn't);
+   *  `failed` (no week); `skipped` (its time came while Run it now ran). */
   status: 'ok' | 'problem' | 'failed' | 'skipped';
   message: string;
   exported: string | null;
