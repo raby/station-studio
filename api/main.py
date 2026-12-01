@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from api.guard import Guard
 from api.routers import (
-    editor, stations, sources, generate, jobs, meta, rules, stationserver, week_changes,
+    editor, stations, sources, generate, jobs, meta, rules, schedule, stationserver, week_changes,
 )
 from engine.database import make_engine, make_sessionmaker
 from engine.models import Base, Station
@@ -157,7 +157,14 @@ async def lifespan(app: FastAPI):
         if engine is not None:
             engine.dispose()
 
-    yield
+    # Scheduled weeks (api/scheduler.py): run while Studio runs.
+    from api.scheduler import get_scheduler
+    scheduler = get_scheduler()
+    scheduler.start()
+    try:
+        yield
+    finally:
+        scheduler.stop()
 
 
 app = FastAPI(
@@ -206,6 +213,7 @@ app.include_router(editor.router)
 app.include_router(meta.router)
 app.include_router(rules.router)
 app.include_router(stationserver.router)
+app.include_router(schedule.router)
 app.include_router(week_changes.router)
 
 

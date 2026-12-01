@@ -67,6 +67,16 @@
       ],
     },
     {
+      id: 'schedule',
+      title: 'Every week, by itself',
+      lines: [
+        ['On a station’s page, ', { b: 'Every week, by itself' }, ' makes the station’s next week at a day and time you choose (Sunday at 19:00, say), exports it to the exports folder, and if you like sends it to Station Server.'],
+        ['It makes the week after the newest one here, or, for a station that sends to Station Server, the week after the one on air there. A week that’s there already is left as it is, so nothing you’ve edited is replaced.'],
+        ['Station Studio has to be running at that time: in the app, turn on ', { b: 'Start Station Studio in the background when I log in' }, ' in Settings. If the computer was asleep or off, it runs as soon as Station Studio next starts, and says so.'],
+        ['Each run is listed on the station’s page, with anything that went wrong. ', { b: 'Run it now' }, ' makes the next week straight away.'],
+      ],
+    },
+    {
       id: 'station-server',
       title: 'Sending weeks to Station Server',
       lines: [

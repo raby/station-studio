@@ -6,6 +6,18 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Every week, by itself: on a station's page, choose a day and time
+  (Sunday at 19:00, say) and Station Studio makes the station's next
+  week then, exports it to the exports folder, and if you like sends it
+  to Station Server. It makes the week after the newest one, or the week
+  after the one Station Server has on air, and never replaces a week
+  that's there already. A time missed while Station Studio wasn't
+  running (the computer asleep or off) runs as soon as it next starts.
+  Each run is listed on the station's page with anything that went
+  wrong, and Run it now makes the next week straight away.
+
 ## [1.28.0] - 2026-12-01
 
 Opened from its disk image, the Mac app offers to move itself into Applications.
