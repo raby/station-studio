@@ -6,6 +6,10 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-01
+
+Opened from its disk image, the Mac app offers to move itself into Applications.
+
 ### Added
 
 - On a Mac, opening Station Studio from its disk image or the Downloads folder
