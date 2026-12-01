@@ -104,6 +104,10 @@ def test_the_details_are_checked():
     (smtplib.SMTPNotSupportedError("STARTTLS extension not supported by server."),
      "smtp.gmail.com:587 doesn't offer that security"),
     (ssl.SSLError("wrong version number"), "Couldn't make a secure connection to smtp.gmail.com:587"),
+    (ssl.SSLCertVerificationError(1, "certificate verify failed: Hostname mismatch"),
+     "smtp.gmail.com:587's certificate couldn't be checked"),
+    (smtplib.SMTPServerDisconnected("Connection unexpectedly closed"),
+     "closed the connection: check the security goes with the port"),
     (socket.gaierror(8, "nodename nor servname provided"), "There's no mail server called smtp.gmail.com"),
     (TimeoutError("timed out"), "smtp.gmail.com:587 didn't answer"),
     (ConnectionRefusedError(61, "Connection refused"), "refused the connection"),
@@ -113,6 +117,12 @@ def test_the_details_are_checked():
 ])
 def test_what_went_wrong_in_words(exc, says):
     assert says in mail.explain(exc, SERVER)
+
+
+def test_the_subject_is_one_line():
+    smtp = Smtp()
+    mail.send(SERVER, to="a@b.c", subject="Rebirth\nRadio:\r\n week 13", body="b", smtp=smtp)
+    assert smtp.sent[0]["Subject"] == "Rebirth Radio: week 13"
 
 
 def test_a_failure_while_sending_is_raised_for_explain():

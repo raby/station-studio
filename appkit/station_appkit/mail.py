@@ -75,7 +75,7 @@ def send(server: MailServer, *, to: str, subject: str, body: str, sender: str = 
     """Send one email. Raises what smtplib or the network raised (see
     explain). `smtp` stands in for the connection in tests."""
     msg = EmailMessage()
-    msg["Subject"] = subject
+    msg["Subject"] = " ".join(subject.split())  # one line: a header can't hold a line break
     # From: as given, or the account's user name when it's an address
     # (as it usually is), or else the address it goes to.
     msg["From"] = sender or (server.user if is_address(server.user) else to)
@@ -111,6 +111,13 @@ def explain(exc: BaseException, server: MailServer | None = None) -> str:
         return "The mail server wouldn't send from that address: try leaving From empty."
     if isinstance(exc, smtplib.SMTPNotSupportedError):
         return f"{where} doesn't offer that security: try STARTTLS on port 587, or SSL on 465."
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        said = getattr(exc, "verify_message", None) or getattr(exc, "reason", None) or exc
+        return (f"{where}'s certificate couldn't be checked ({said}): check the "
+                "mail server's name is the one your provider gives.")
+    if isinstance(exc, smtplib.SMTPServerDisconnected):
+        return (f"{where} closed the connection: check the security goes with the port (STARTTLS with "
+                "587, SSL with 465).")
     if isinstance(exc, ssl.SSLError):
         return (f"Couldn't make a secure connection to {where}: STARTTLS goes with port 587, "
                 "SSL with 465.")

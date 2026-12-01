@@ -52,6 +52,15 @@ describe('Settings › Email', () => {
     expect((getByTestId('email-password') as HTMLInputElement).placeholder).toBe('Kept (type to change)');
   });
 
+  it('warns that without security the password goes as it is', async () => {
+    const { fetchFn } = studio({ kept: { ...NONE, host: 'mail.example.com', security: 'none' } });
+    const { findByTestId, queryByTestId, getByTestId } = render(Email, { props: { fetchFn } });
+    await findByTestId('email-save');
+    expect(queryByTestId('email-insecure')).toBeNull(); // no user name, no password
+    await fireEvent.input(getByTestId('email-user'), { target: { value: 'rob' } });
+    expect(await findByTestId('email-insecure')).toHaveTextContent('the password goes over the network');
+  });
+
   it("doesn't fill over a server already given", async () => {
     const { fetchFn } = studio({ kept: { ...NONE, host: 'mail.example.com' } });
     const { findByTestId, getByTestId } = render(Email, { props: { fetchFn } });

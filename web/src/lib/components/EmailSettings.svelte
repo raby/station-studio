@@ -38,10 +38,21 @@
   let note: string | null = null;
   let error: string | null = null;
 
+  /** The form, from what Studio keeps (its password never comes back). */
+  const formOf = (a: EmailAccount): EmailAccountIn => ({
+    to: a.to,
+    sender: a.sender,
+    host: a.host,
+    port: a.port,
+    security: a.security,
+    user: a.user,
+    password: '',
+  });
+
   onMount(async () => {
     try {
       account = await getEmailAccount(fetchFn);
-      form = { ...form, ...account, password: '' };
+      form = formOf(account);
     } catch (e) {
       error = errorText(e);
     }
@@ -60,7 +71,7 @@
     note = null;
     try {
       account = await saveEmailAccount(form, fetchFn);
-      form = { ...form, ...account, password: '' };
+      form = formOf(account);
       note = account.ready ? 'Saved.' : 'Saved: email is off.';
     } catch (e) {
       error = errorText(e);
@@ -138,6 +149,12 @@
           data-testid="email-password"
         />
       </label>
+      {#if form.security === 'none' && form.user}
+        <p class="warn" data-testid="email-insecure">
+          Without security, the password goes over the network as it is: choose STARTTLS or SSL unless the mail
+          server is on this computer.
+        </p>
+      {/if}
       <div class="actions">
         <button type="submit" class="btn-primary" disabled={saving} data-testid="email-save">
           {saving ? 'Saving…' : 'Save'}
@@ -206,6 +223,12 @@
   }
   .note {
     margin: 12px 0 0;
+  }
+  .warn {
+    border-left: 3px solid var(--warn);
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 2px 0 2px 10px;
   }
   .error {
     color: var(--danger);
