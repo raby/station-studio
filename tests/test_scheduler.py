@@ -5,7 +5,7 @@ recorded with what it did and anything that went wrong."""
 from __future__ import annotations
 
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -444,3 +444,37 @@ def test_one_bad_look_doesnt_stop_the_next(world, monkeypatch):
     scheduler.tick = 0
     scheduler._loop()
     assert len(looks) == 2
+
+
+def test_a_week_still_being_made_as_studio_quits_runs_again_when_it_starts(world, monkeypatch):
+    Session, scheduler, clock, tmp = world
+    from types import SimpleNamespace
+    with Session() as db:
+        sched.save(db, "ts", sched.Schedule(on=True, day=6, time="19:00"), clock())
+    clock.at = datetime(2026, 12, 6, 19, 0, 20).astimezone()
+    start, get = scheduler.job_store.start, scheduler.job_store.get
+
+    def quitting(job_id):
+        scheduler._stop.set()
+        return SimpleNamespace(status="running")
+
+    monkeypatch.setattr(scheduler.job_store, "start", lambda **kw: "job-1")
+    monkeypatch.setattr(scheduler.job_store, "get", quitting)
+    assert scheduler.run_due() == [{}]
+    with Session() as db:
+        assert sched.runs(db, "ts") == []  # nothing recorded, its time not dealt with
+    # Started again.
+    scheduler._stop.clear()
+    monkeypatch.setattr(scheduler.job_store, "start", start)
+    monkeypatch.setattr(scheduler.job_store, "get", get)
+    clock.at = datetime(2026, 12, 6, 19, 3).astimezone()
+    [run] = scheduler.run_due()
+    assert run["status"] == "ok" and run["week"] == 1 and not run["late"]
+
+
+def test_waiting_for_another_stations_run_isnt_late(world):
+    Session, scheduler, clock, tmp = world
+    due = datetime(2026, 12, 6, 19, 0).astimezone()
+    clock.at = due + timedelta(minutes=20)  # the other station's week took a while
+    run = scheduler.run("ts", due=due, seen=due + timedelta(seconds=20))
+    assert run["status"] == "ok" and not run["late"]

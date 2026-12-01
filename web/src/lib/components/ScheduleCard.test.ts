@@ -129,6 +129,15 @@ describe('Every week, by itself', () => {
     expect(made).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a week made by itself while the page is open", async () => {
+    const made = vi.fn();
+    const on = view({ schedule: { ...OFF, on: true }, next_at: '2026-12-06T19:00+00:00' });
+    const { fetchFn } = studio({ first: on, later: [view({ ...on, runs: [run()] })] });
+    const { findByText } = render(Card, { props: { slug: 'rb', fetchFn, idleEvery: 5, onWeekMade: made } });
+    await findByText('Week 13 made and exported.');
+    expect(made).toHaveBeenCalledTimes(1);
+  });
+
   it('lists problems, failures and late runs', async () => {
     const { fetchFn } = studio({
       first: view({
@@ -143,7 +152,7 @@ describe('Every week, by itself', () => {
     const runs = await findByTestId('sched-runs');
     expect(runs).toHaveTextContent("It wasn't sent to Station Server: it didn't answer");
     expect(runs).toHaveTextContent('Station Server has no week on air.');
-    expect(runs).toHaveTextContent(/Studio wasn't running at .*19:00, and 1 time before that, so it ran when Studio next started/);
+    expect(runs).toHaveTextContent(/it was due .*19:00 \(and 1 time before that\), when Studio wasn't running/);
     expect(runs.querySelectorAll('li.problem, li.failed')).toHaveLength(2);
   });
 

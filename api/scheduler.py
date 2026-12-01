@@ -50,8 +50,9 @@ class RunFailed(Exception):
 
 
 class Busy(RunFailed):
-    """The station was generating a week (by hand) already: a scheduled
-    run tries again at the next look, rather than miss its week."""
+    """The station was generating a week (by hand) already, or Studio is
+    quitting: a scheduled run tries again at the next look (after Studio
+    starts again, say), rather than miss its week."""
 
 
 def _week_no(file: str | None) -> int | None:
@@ -98,9 +99,11 @@ class Scheduler:
 
     def run_due(self) -> list[dict]:
         """Run every schedule whose time has come; returns their runs."""
+        seen = self.clock()
         with self.session_factory() as db:
-            ready = sched.due(db, self.clock())
-        return [self.run(d.slug, due=d.at, missed=d.missed) for d in ready if not self._stop.is_set()]
+            ready = sched.due(db, seen)
+        # One after another: a station's run waiting for another's isn't late.
+        return [self.run(d.slug, due=d.at, missed=d.missed, seen=seen) for d in ready if not self._stop.is_set()]
 
     # ---- one run ------------------------------------------------------------------
 
@@ -120,9 +123,11 @@ class Scheduler:
         return True
 
     def run(self, slug: str, *, due: datetime | None = None, missed: int = 0,
-            claimed: bool = False) -> dict:
+            seen: datetime | None = None, claimed: bool = False) -> dict:
         """Run `slug`'s schedule: for its time `due` (and `missed` earlier
-        ones), or by hand (due None). Records and returns the run."""
+        ones, found by the look at `seen`), or by hand (due None). Records
+        and returns the run; {} when there's nothing to record (it runs at
+        the next look instead)."""
         if not claimed:
             with self._lock:
                 if slug in self._running:
@@ -136,7 +141,7 @@ class Scheduler:
             "at": started.isoformat(timespec="seconds"),
             "due": due.isoformat(timespec="seconds") if due else None,
             "by": "schedule" if due else "hand",
-            "late": bool(due and sched.late(due, started)),
+            "late": bool(due and sched.late(due, seen or started)),
             "missed": missed,
             "week": None, "playlist_id": None, "status": "failed", "message": "",
             "exported": None, "sent": None, "problems": [],
@@ -209,6 +214,8 @@ class Scheduler:
         except HTTPException as exc:
             raise RunFailed(str(exc.detail))
         snap = self._wait(job_id)
+        if snap is None and self._stop.is_set():
+            raise Busy(f"Studio quit before week {week} was made.")
         if snap is None:
             raise RunFailed(f"Generating week {week} took too long, or stopped.")
         if snap.status == "cancelled":
@@ -219,7 +226,7 @@ class Scheduler:
         result = snap.result
         run["playlist_id"] = result["playlist_id"]
         run["status"], run["message"] = "ok", f"Week {week} made."
-        db.expire_all()  # the job saved it in a session of its own
+        db.commit()  # see what the job saved, in a session of its own
 
         self._say(slug, f"Exporting week {week}")
         try:

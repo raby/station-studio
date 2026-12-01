@@ -35,7 +35,7 @@ import json
 import re
 import threading
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -126,23 +126,23 @@ def get(db: Session, slug: str) -> Schedule:
     return load_all(db).get(slug) or Schedule()
 
 
+def _on(schedule: Schedule, day: date) -> datetime:
+    """The schedule's time on `day`, on the computer's clock (so still
+    19:00 after the clocks change)."""
+    return datetime(day.year, day.month, day.day, schedule.hour, schedule.minute).astimezone()
+
+
 def last_due(schedule: Schedule, now: datetime) -> datetime:
     """The latest time the schedule came round at or before `now`."""
     local = now.astimezone()
-    days_back = (local.weekday() - schedule.day) % 7
-    day = (local - timedelta(days=days_back)).date()
-    due = datetime(day.year, day.month, day.day, schedule.hour, schedule.minute).astimezone()
-    if due > local:
-        day = day - timedelta(days=7)
-        due = datetime(day.year, day.month, day.day, schedule.hour, schedule.minute).astimezone()
-    return due
+    day = local.date() - timedelta(days=(local.weekday() - schedule.day) % 7)
+    due = _on(schedule, day)
+    return due if due <= local else _on(schedule, day - timedelta(days=7))
 
 
 def next_due(schedule: Schedule, now: datetime) -> datetime:
     """The next time the schedule comes round after `now`."""
-    due = last_due(schedule, now)
-    day = due.date() + timedelta(days=7)
-    return datetime(day.year, day.month, day.day, schedule.hour, schedule.minute).astimezone()
+    return _on(schedule, last_due(schedule, now).date() + timedelta(days=7))
 
 
 def save(db: Session, slug: str, schedule: Schedule, now: datetime) -> Schedule:
@@ -232,10 +232,10 @@ def due(db: Session, now: datetime) -> list[Due]:
             continue
         if at <= done:
             continue
-        missed, earlier = 0, at - timedelta(days=7)
-        while earlier > done and missed < 52:
+        missed, day = 0, at.date() - timedelta(days=7)
+        while _on(schedule, day) > done and missed < 52:  # by the clock, as the clocks change
             missed += 1
-            earlier -= timedelta(days=7)
+            day -= timedelta(days=7)
         out.append(Due(slug, schedule, at, missed))
     return out
 

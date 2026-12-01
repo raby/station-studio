@@ -96,6 +96,14 @@ def test_missed_times_are_caught_up_once(db, london):
     assert sched.due(db, local(2026, 11, 24, 9, 1)) == []
 
 
+def test_missed_times_are_counted_by_the_clock_as_the_clocks_change(db, london):
+    # Dealt with Sunday 18 October (BST); Studio closed until after the
+    # clocks went back on the 25th: just the one time missed, then 1 November's.
+    sched.save(db, "rebirth", SUNDAY_7PM, local(2026, 10, 19, 12, 0))
+    [due] = sched.due(db, local(2026, 11, 2, 9, 0))
+    assert (due.at, due.missed) == (local(2026, 11, 1, 19, 0), 1)
+
+
 def test_changing_only_what_it_sends_keeps_its_place(db, london):
     sched.save(db, "rebirth", SUNDAY_7PM, local(2026, 11, 2, 12, 0))
     # Sunday 8 Nov 19:00 has come and gone, Studio closed; then only "send" changes.

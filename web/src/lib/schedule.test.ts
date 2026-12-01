@@ -34,9 +34,9 @@ describe('scheduled weeks, in words', () => {
     expect(whenText(run())).toMatch(/, 19:00$/);
     expect(whenText(run({ by: 'hand', due: null }))).toMatch(/, 19:00, run by hand$/);
     expect(whenText(run({ at: '2026-12-07T08:05+00:00', late: true }))).toMatch(
-      /08:05: Studio wasn't running at .*19:00, so it ran when Studio next started$/,
+      /08:05: it was due .*19:00, when Studio wasn't running or the computer was asleep$/,
     );
-    expect(whenText(run({ late: true, missed: 2 }))).toMatch(/, and 2 times before that, so/);
-    expect(whenText(run({ late: true, missed: 1 }))).toMatch(/, and 1 time before that, so/);
+    expect(whenText(run({ late: true, missed: 2 }))).toMatch(/19:00 \(and 2 times before that\), when/);
+    expect(whenText(run({ late: true, missed: 1 }))).toMatch(/\(and 1 time before that\)/);
   });
 });

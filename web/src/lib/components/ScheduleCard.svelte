@@ -26,6 +26,8 @@
   export let onWeekMade: () => void = () => {};
   /** How often to look again while a run is under way (ms). */
   export let pollEvery = 2000;
+  /** And while it's on, waiting for its time (ms). */
+  export let idleEvery = 60000;
 
   let view: ScheduleView | null = null;
   let target: StationServerTarget = { station: '', auto: false };
@@ -61,7 +63,9 @@
     view = got;
     saved = got.schedule;
     if (timer) clearTimeout(timer);
-    timer = got.running ? setTimeout(look, pollEvery) : null;
+    // Quickly while a run's under way; now and then while it's on, so a
+    // run made by itself while the page is open shows up.
+    timer = got.running ? setTimeout(look, pollEvery) : got.schedule.on ? setTimeout(look, idleEvery) : null;
   }
 
   async function look(): Promise<void> {

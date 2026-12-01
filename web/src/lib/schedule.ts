@@ -32,13 +32,13 @@ export function sentLine(run: ScheduleRun): string | null {
 }
 
 /** When a run ran, and why then: by hand, or late (Studio wasn't running
- *  at its time) with how many times went by. */
+ *  at its time, or the computer was asleep) with how many times went by. */
 export function whenText(run: ScheduleRun): string {
   const at = clockText(run.at);
   if (run.by === 'hand') return `${at}, run by hand`;
   if (!run.late) return at;
   const earlier = run.missed
-    ? `, and ${run.missed} time${run.missed === 1 ? '' : 's'} before that`
+    ? ` (and ${run.missed} time${run.missed === 1 ? '' : 's'} before that)`
     : '';
-  return `${at}: Studio wasn't running at ${clockText(run.due)}${earlier}, so it ran when Studio next started`;
+  return `${at}: it was due ${clockText(run.due)}${earlier}, when Studio wasn't running or the computer was asleep`;
 }

@@ -2168,6 +2168,8 @@ export interface ScheduleRun {
   exported: string | null;
   sent: StationServerSent | null;
   problems: string[];
+  /** When it finished (ISO). */
+  finished?: string;
 }
 
 export interface ScheduleView {
