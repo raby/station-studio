@@ -1782,7 +1782,7 @@ installer = [
 
 [[package]]
 name = "station-studio"
-version = "1.28.0"
+version = "1.29.0"
 source = { virtual = "." }
 default-groups = ["dev", "docs"]
 dependencies = [
