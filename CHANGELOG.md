@@ -15,6 +15,11 @@ this project uses semantic versioning.
   iCloud, an app password; common accounts' servers fill themselves in),
   then tick Email it on the station's page. Send a test checks it
   reaches you.
+- Every week, by itself can tell your phone how each week went, through
+  the free ntfy app as Station Server's alerts do: a quiet notification
+  when the week was made and sent, a louder one saying what went wrong
+  when it wasn't. Put your ntfy topic in Settings › Phone (Make up a
+  topic name makes one), then tick Tell my phone how it went.
 
 ## [1.29.0] - 2026-12-01
 

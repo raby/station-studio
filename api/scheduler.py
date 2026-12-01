@@ -4,8 +4,9 @@ A thread started with the app (api/main.py's lifespan) looks every half
 minute for schedules whose time has come, and runs each: it works out
 the week, generates it exactly as the Generate button does (the same
 background job, api/routers/jobs.py begin_generate), exports it to the
-exports folder, and, if chosen, sends it to Station Server and emails
-it (engine/week_email.py). Each run is recorded on the station
+exports folder, and, if chosen, sends it to Station Server, emails it
+(engine/week_email.py) and tells the phone how it went, well or not
+(engine/week_notify.py). Each run is recorded on the station
 (engine.schedule.record) with what it did and any problem, for the
 station's page.
 
@@ -28,13 +29,13 @@ from typing import Any, Callable
 
 from fastapi import HTTPException
 from sqlalchemy import func
-from station_appkit import mail
 from sqlalchemy.orm import Session, sessionmaker
+from station_appkit import mail, ntfy
 
 from api.job_runner import JobStartConflict, JobStore
 from engine import schedule as sched
 from engine import stationserver
-from engine import week_email
+from engine import week_email, week_notify
 from engine.exporter import export_playlist, export_playlist_to_disk
 from engine.models import Playlist, Station
 from engine.template import TemplateError, parse_template
@@ -157,15 +158,17 @@ class Scheduler:
             "late": bool(due and sched.late(due, seen or started)),
             "missed": missed,
             "week": None, "playlist_id": None, "made": False, "status": "failed", "message": "",
-            "exported": None, "sent": None, "emailed": None, "problems": [],
+            "exported": None, "sent": None, "emailed": None, "notified": None, "problems": [],
         }
+        schedule: sched.Schedule | None = None
         try:
             with self.session_factory() as db:
                 station = db.query(Station).filter(Station.slug == slug).first()
                 if station is None:  # deleted: it goes, with its schedule
                     sched.forget(db, slug)
                     return run
-                self._make(db, station, sched.get(db, slug), run)
+                schedule = sched.get(db, slug)
+                self._make(db, station, schedule, run)
         except Busy as exc:
             if due is not None:  # its time isn't dealt with: the next look runs it
                 with self._lock:
@@ -183,7 +186,10 @@ class Scheduler:
                 self._running.pop(slug, None)
         run["finished"] = self.clock().isoformat(timespec="seconds")
         with self.session_factory() as db:
-            if db.query(Station).filter(Station.slug == slug).first() is not None:
+            station = db.query(Station).filter(Station.slug == slug).first()
+            if station is not None:
+                if schedule is not None and schedule.notify:
+                    self._notify(db, station, run)
                 sched.record(db, slug, run, due)
         level = logging.INFO if run["status"] in ("ok", "skipped") else logging.WARNING
         logger.log(level, "Scheduled week for %s: %s %s", slug, run["status"], run["message"])
@@ -194,7 +200,7 @@ class Scheduler:
         return {"at": at.isoformat(timespec="seconds"), "due": due.isoformat(timespec="seconds") if due else None,
                 "by": "schedule" if due else "hand", "late": False, "missed": missed, "week": None,
                 "playlist_id": None, "made": False, "status": "skipped", "message": message, "exported": None, "sent": None,
-                "emailed": None, "problems": []}
+                "emailed": None, "notified": None, "problems": []}
 
     def _say(self, slug: str, doing: str) -> None:
         with self._lock:
@@ -295,6 +301,26 @@ class Scheduler:
             run["emailed"] = settings.to
         except Exception as exc:  # the mail server's, or the network's, in words
             run["problems"].append(f"It wasn't emailed: {mail.explain(exc, settings.server())}")
+
+    def _notify(self, db: Session, station: Station, run: dict) -> None:
+        """Tell the phone how the run went (engine/week_notify.py), however
+        it went: after everything else, so it says all of it."""
+        topic = week_notify.load(db)
+        if not topic:
+            self._problem(run, "Your phone wasn't told: set up phone notifications in Settings › Phone first.")
+            return
+        try:
+            title, message, priority, tags = week_notify.week_notification(station, run)
+            week_notify.send(topic, title, message, priority=priority, tags=tags)
+            run["notified"] = topic
+        except Exception as exc:  # the notification server's, or the network's, in words
+            self._problem(run, f"Your phone wasn't told: {ntfy.explain(exc, topic)}")
+
+    @staticmethod
+    def _problem(run: dict, problem: str) -> None:
+        run["problems"].append(problem)
+        if run["status"] == "ok":
+            run["status"] = "problem"
 
     def _which_week(self, db: Session, station: Station, schedule: sched.Schedule) -> int:
         if schedule.week == "after_on_air":
