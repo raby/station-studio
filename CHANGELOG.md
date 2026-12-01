@@ -6,6 +6,10 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-01
+
+Each station's next week can now be made by itself, at a day and time you choose.
+
 ### Added
 
 - Every week, by itself: on a station's page, choose a day and time
