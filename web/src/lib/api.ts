@@ -2131,3 +2131,72 @@ export const searchStationSongs = (
     json<StationSongsResponse>(r),
   );
 };
+
+// ---- Scheduled weeks (api/routers/schedule.py) --------------------------------------
+
+/** When a station's next week is made by itself (engine/schedule.py). */
+export interface WeekSchedule {
+  on: boolean;
+  /** Monday 0 … Sunday 6. */
+  day: number;
+  /** `HH:MM`, on the clock of the computer Studio runs on. */
+  time: string;
+  /** `next`: the week after the newest here; `after_on_air`: the week
+   *  after the one Station Server has on air. */
+  week: 'next' | 'after_on_air';
+  /** Also send it to Station Server. */
+  send: boolean;
+}
+
+/** One run of a schedule, newest first on the page. */
+export interface ScheduleRun {
+  /** When it ran (ISO, with the computer's offset). */
+  at: string;
+  /** The scheduled time it was for; null when run by hand. */
+  due: string | null;
+  by: 'schedule' | 'hand';
+  /** Studio wasn't running at its time: it ran when Studio next started. */
+  late: boolean;
+  /** Earlier times that went by too (it makes one week for them all). */
+  missed: number;
+  week: number | null;
+  playlist_id: number | null;
+  /** Made by this run; false for a week that was there already (never
+   *  made again, but exported and sent). */
+  made?: boolean;
+  /** `ok`; `problem` (the week's there, but export or sending wasn't);
+   *  `failed` (no week); `skipped` (its time came while Run it now ran). */
+  status: 'ok' | 'problem' | 'failed' | 'skipped';
+  message: string;
+  exported: string | null;
+  sent: StationServerSent | null;
+  problems: string[];
+  /** When it finished (ISO). */
+  finished?: string;
+}
+
+export interface ScheduleView {
+  schedule: WeekSchedule;
+  /** When it next runs (ISO); null when it's off. */
+  next_at: string | null;
+  /** What it's doing now ("Generating week 13"), or null. */
+  running: string | null;
+  runs: ScheduleRun[];
+  /** The computer's clock, which the times go by. */
+  clock: { now: string; zone: string };
+}
+
+export const getSchedule = (slug: string, fetch_ = fetch): Promise<ScheduleView> =>
+  fetch_(`/api/stations/${encodeURIComponent(slug)}/schedule`).then((r) => json<ScheduleView>(r));
+
+export const saveSchedule = (slug: string, schedule: WeekSchedule, fetch_ = fetch): Promise<ScheduleView> =>
+  fetch_(`/api/stations/${encodeURIComponent(slug)}/schedule`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(schedule),
+  }).then((r) => json<ScheduleView>(r));
+
+export const runScheduleNow = (slug: string, fetch_ = fetch): Promise<ScheduleView> =>
+  fetch_(`/api/stations/${encodeURIComponent(slug)}/schedule/run`, { method: 'POST' }).then((r) =>
+    json<ScheduleView>(r),
+  );

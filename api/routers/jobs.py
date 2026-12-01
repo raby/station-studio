@@ -257,45 +257,29 @@ def _snapshot_to_response(snap: JobSnapshot) -> JobStatusResponse:
     )
 
 
-@router.post(
-    "/api/stations/{slug}/jobs/generate",
-    response_model=JobStartResponse,
-    status_code=201,
-)
-def start_generate_job(
-    slug: str,
-    payload: GenerateRequest,
-    response: Response,
-    db: Session = Depends(get_db),
-    session_factory: sessionmaker = Depends(get_session_factory),
-    job_store: JobStore = Depends(get_job_store),
-):
-    """Start a background playlist-generation job for the given station
-    + week. Returns 201 with `{job_id, status:"running"}` + a Location
-    header pointing at the polling URL.
+def begin_generate(
+    db: Session,
+    station: Station,
+    *,
+    week: int,
+    seed: int | None,
+    session_factory: sessionmaker,
+    job_store: JobStore,
+) -> str:
+    """Start generating `station`'s `week` as a background job, as the
+    Generate button does; returns the job's id. Used by the endpoint
+    below and by scheduled weeks (api/scheduler.py), so a week made by
+    itself is made exactly as one made by hand.
 
-    Synchronous validation paths (run before the job is spawned):
-
-      * 404 — station slug doesn't exist
-      * 500 — stored template fails to parse (data corruption)
-      * 400 — pools missing for some source the template references
-      * 409 — a `generate` job for the same slug is already running /
-              in grace; body carries `existing_job_id` so the frontend
-              can poll the in-flight job rather than failing
-
-    Decision A1 keeps polling simple: this endpoint returns 201
-    immediately; the frontend immediately begins polling
-    `GET /api/jobs/{job_id}`.
+    Raises HTTPException (500 for a stored template that won't parse,
+    400 for a missing pool or reference source) and JobStartConflict
+    when the station is generating a week already.
     """
     # ----- Synchronous validation + engine input loading -------------
     # Runs in the request thread so 4xx errors surface before any job
     # exists. The existing synchronous /generate endpoint does the same
     # work; only difference here is what we do with the loaded inputs
     # afterwards (capture for worker vs. call generate directly).
-    station = db.query(Station).filter(Station.slug == slug).first()
-    if not station:
-        raise HTTPException(404, f"station '{slug}' not found")
-
     try:
         template = parse_template(station.template)
     except TemplateError as e:  # pragma: no cover
@@ -320,7 +304,7 @@ def start_generate_job(
     # here into plain dataclasses before capturing into the closure.
     # The c3 byte-equality tests pin today's scalar-only behaviour.
 
-    inputs = _load_engine_inputs(db, station, template, payload.week)
+    inputs = _load_engine_inputs(db, station, template, week)
 
     # advance_cursors-only rule values (NOT in _EngineInputs since
     # they're /jobs/generate-specific — preview never advances).
@@ -336,8 +320,6 @@ def start_generate_job(
     # the request session closes. Captured by closure below.
     station_id = station.id
     station_slug = station.slug
-    week = payload.week
-    seed = payload.seed
     # rng='on' needs a seed. Regenerating a week without one reuses
     # the week's own, so only songs the rules changed should move (the
     # week page's Regenerate does this). A new week still needs one.
@@ -442,13 +424,52 @@ def start_generate_job(
             }
 
     # ----- Spawn the job --------------------------------------------
+    return job_store.start(
+        slug=station_slug,
+        kind=KIND_GENERATE,
+        stream_factory=stream_factory,
+        on_result=on_result,
+        concurrent_policy=POLICY_REJECT,
+    )
+
+
+@router.post(
+    "/api/stations/{slug}/jobs/generate",
+    response_model=JobStartResponse,
+    status_code=201,
+)
+def start_generate_job(
+    slug: str,
+    payload: GenerateRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+    session_factory: sessionmaker = Depends(get_session_factory),
+    job_store: JobStore = Depends(get_job_store),
+):
+    """Start a background playlist-generation job for the given station
+    + week. Returns 201 with `{job_id, status:"running"}` + a Location
+    header pointing at the polling URL.
+
+    Synchronous validation paths (run before the job is spawned):
+
+      * 404 — station slug doesn't exist
+      * 500 — stored template fails to parse (data corruption)
+      * 400 — pools missing for some source the template references
+      * 409 — a `generate` job for the same slug is already running /
+              in grace; body carries `existing_job_id` so the frontend
+              can poll the in-flight job rather than failing
+
+    Decision A1 keeps polling simple: this endpoint returns 201
+    immediately; the frontend immediately begins polling
+    `GET /api/jobs/{job_id}`.
+    """
+    station = db.query(Station).filter(Station.slug == slug).first()
+    if not station:
+        raise HTTPException(404, f"station '{slug}' not found")
     try:
-        job_id = job_store.start(
-            slug=slug,
-            kind=KIND_GENERATE,
-            stream_factory=stream_factory,
-            on_result=on_result,
-            concurrent_policy=POLICY_REJECT,
+        job_id = begin_generate(
+            db, station, week=payload.week, seed=payload.seed,
+            session_factory=session_factory, job_store=job_store,
         )
     except JobStartConflict as e:
         # 409 with a structured detail so the frontend can route to
