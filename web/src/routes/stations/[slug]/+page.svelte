@@ -21,6 +21,7 @@
   import ProgressIndicator from '$lib/components/ProgressIndicator.svelte';
   import PoolImportPanel from '$lib/components/sources/PoolImportPanel.svelte';
   import StationServerPanel from '$lib/components/StationServerPanel.svelte';
+  import ScheduleCard from '$lib/components/ScheduleCard.svelte';
   import ErrorBanner from '$lib/components/ErrorBanner.svelte';
   import SortButton from '$lib/components/SortButton.svelte';
   import {
@@ -685,6 +686,13 @@
     {/if}
 
     <StationServerPanel {slug} name={station?.name ?? slug} {playlists} />
+    <ScheduleCard
+      {slug}
+      onWeekMade={async () => {
+        playlists = await getStationPlaylists(slug).catch(() => playlists);
+        await refreshOverview();
+      }}
+    />
 
     <h2>Playlists</h2>
 

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from engine import schedule
 from engine.models import (
     Station, Playlist, PlaylistEntry, PlaylistVersion,
     SourcePlaylist, SourcePlaylistEntry, CursorState,
@@ -398,6 +399,7 @@ def delete_station(slug: str, db: Session = Depends(get_db)):
     playlist_count = len(s.playlists)
     db.delete(s)
     db.commit()
+    schedule.forget(db, slug)  # its scheduled weeks go with it
     logger.info(
         "Deleted station '%s' (cascaded %d playlist%s)",
         slug, playlist_count, "" if playlist_count == 1 else "s",
