@@ -25,6 +25,7 @@
   import { announceAppState, requestUpdate } from '$lib/appEvents';
   import { isNative, tellApp } from '$lib/native';
   import StationServerSettings from '$lib/components/StationServerSettings.svelte';
+  import EmailSettings from '$lib/components/EmailSettings.svelte';
   import { getExportsFolder } from '$lib/api';
   import {
     APPEARANCES,
@@ -307,6 +308,7 @@
   </section>
 
   <StationServerSettings {fetchFn} />
+  <EmailSettings {fetchFn} />
 </main>
 
 <style>

@@ -9,10 +9,12 @@
   import { onDestroy, onMount } from 'svelte';
   import {
     errorText,
+    getEmailAccount,
     getSchedule,
     getStationServerSettings,
     runScheduleNow,
     saveSchedule,
+    type EmailAccount,
     type ScheduleView,
     type StationServerTarget,
     type WeekSchedule,
@@ -32,6 +34,7 @@
   let view: ScheduleView | null = null;
   let target: StationServerTarget = { station: '', auto: false };
   let app: AppState | null = null;
+  let email: EmailAccount | null = null;
   let busy = false;
   let error: string | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -39,13 +42,15 @@
 
   onMount(async () => {
     try {
-      const [got, settings, state] = await Promise.all([
+      const [got, settings, state, account] = await Promise.all([
         getSchedule(slug, fetchFn),
         getStationServerSettings(fetchFn).catch(() => null),
         getAppState(fetchFn),
+        getEmailAccount(fetchFn).catch(() => null),
       ]);
       target = settings?.stations?.[slug] ?? { station: '', auto: false };
       app = state;
+      email = account;
       show(got);
     } catch (e) {
       error = errorText(e);
@@ -184,6 +189,20 @@
           Send it to Station Server
         </label>
       {/if}
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={s.email}
+          disabled={!email?.ready && !s.email}
+          data-testid="sched-email"
+          on:change={(e) => change({ email: e.currentTarget.checked })}
+        />
+        {#if email?.ready}
+          Email it to {email.to}
+        {:else}
+          Email it <span class="muted">(set up <a href="/settings#email-heading">Settings › Email</a> first)</span>
+        {/if}
+      </label>
     </div>
 
     <p class="hint">
@@ -312,6 +331,9 @@
   }
   .runs li.skipped {
     border-left-color: var(--border);
+  }
+  .muted {
+    color: var(--muted);
   }
   .when {
     color: var(--muted);

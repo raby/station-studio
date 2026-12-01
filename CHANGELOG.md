@@ -6,6 +6,16 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Every week, by itself can email you each week it makes: the week's
+  iTunes XML attached, with a short summary (its songs by source, where
+  it was exported, what Station Server said, anything that went wrong).
+  Set up your own email account once in Settings › Email (for Gmail or
+  iCloud, an app password; common accounts' servers fill themselves in),
+  then tick Email it on the station's page. Send a test checks it
+  reaches you.
+
 ## [1.29.0] - 2026-12-01
 
 Each station's next week can now be made by itself, at a day and time you choose.

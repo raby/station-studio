@@ -42,7 +42,7 @@ SUNDAY_7PM = sched.Schedule(on=True, day=6, time="19:00")
 
 def test_a_schedule_from_the_page():
     assert sched.clean({"on": True, "day": 0, "time": "07:30", "week": "after_on_air", "send": True}) == \
-        sched.Schedule(on=True, day=0, time="07:30", week="after_on_air", send=True)
+        sched.Schedule(on=True, day=0, time="07:30", week="after_on_air", send=True, email=False)
     assert sched.clean({}) == sched.Schedule()  # off, Sunday at 19:00, the next week
     for bad, says in (({"day": 7}, r"Monday \(0\) to Sunday \(6\)"), ({"day": True}, "Monday"),
                       ({"time": "7pm"}, "hours and minutes"), ({"time": "24:00"}, "hours and minutes"),

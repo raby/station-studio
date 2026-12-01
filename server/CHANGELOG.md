@@ -8,6 +8,13 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Changed
+
+- An alert email that can't be sent says why in plain words (the user
+  name and password not accepted, the server's name or port wrong, …),
+  in Settings › Alerts' Send a test too. Sent with the same code as
+  Station Studio's emailed weeks.
+
 ## [0.28.0] - 2026-12-01
 
 Opened from its disk image, the Mac app offers to move itself into Applications.
