@@ -20,6 +20,7 @@ import logging
 import random
 import threading
 import time
+import uuid
 from datetime import datetime
 from typing import Any, Callable
 
@@ -73,6 +74,7 @@ class Scheduler:
         self._running: dict[str, str] = {}  # slug -> what's under way, for the page
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self.me = uuid.uuid4().hex  # which Studio holds the schedules (engine.schedule.hold)
 
     # ---- the thread --------------------------------------------------------------
 
@@ -88,6 +90,11 @@ class Scheduler:
         if self._thread is not None:
             self._thread.join(5)
             self._thread = None
+            try:
+                with self.session_factory() as db:
+                    sched.let_go(db, self.me)
+            except Exception:  # quitting anyway: it lapses by itself
+                logger.warning("Couldn't let go of the schedules", exc_info=True)
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -101,6 +108,8 @@ class Scheduler:
         """Run every schedule whose time has come; returns their runs."""
         seen = self.clock()
         with self.session_factory() as db:
+            if not sched.hold(db, self.me, seen):
+                return []  # another Studio on this database runs them
             ready = sched.due(db, seen)
         # One after another: a station's run waiting for another's isn't late.
         return [self.run(d.slug, due=d.at, missed=d.missed, seen=seen) for d in ready if not self._stop.is_set()]
@@ -278,10 +287,15 @@ class Scheduler:
 
     def _wait(self, job_id: str):
         end = time.monotonic() + JOB_WAIT
+        renew = time.monotonic() + sched.LEASE_FOR.total_seconds() / 3
         while time.monotonic() < end and not self._stop.is_set():
             snap = self.job_store.get(job_id)
             if snap is None or snap.status in ("done", "error", "cancelled"):
                 return snap
+            if time.monotonic() > renew:  # still running the schedules: a long week isn't a quit
+                with self.session_factory() as db:
+                    sched.hold(db, self.me, self.clock())
+                renew = time.monotonic() + sched.LEASE_FOR.total_seconds() / 3
             time.sleep(self.poll)
         return None
 

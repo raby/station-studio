@@ -502,3 +502,41 @@ def test_the_app_runs_the_scheduler_unless_told_not_to(monkeypatch, tmp_path):
     with TestClient(app, base_url="http://localhost"):
         pass
     assert started == []
+
+
+def test_a_second_studio_on_the_database_leaves_the_schedules_to_the_first(world):
+    Session, scheduler, clock, tmp = world
+    other = Scheduler(Session, JobStore(), clock=clock, poll=0.01)
+    with Session() as db:
+        sched.save(db, "ts", sched.Schedule(on=True, day=6, time="19:00"), clock())
+    assert scheduler.run_due() == []  # this one holds them now
+    clock.at = datetime(2026, 12, 6, 18, 59, 50).astimezone()
+    assert scheduler.run_due() == []  # still holding them, every look
+    clock.at = datetime(2026, 12, 6, 19, 0, 20).astimezone()
+    assert other.run_due() == []  # the first has them: no second week
+    [run] = scheduler.run_due()
+    assert run["week"] == 1 and weeks(Session) == [1]
+    # The first quits: the other takes over at its next look.
+    scheduler._thread = object.__new__(__import__("threading").Thread)
+    scheduler._thread.join = lambda timeout=None: None
+    scheduler.stop()
+    with Session() as db:
+        sched.save(db, "ts", sched.Schedule(on=True, day=6, time="19:30"), clock())
+    clock.at = datetime(2026, 12, 6, 19, 30, 20).astimezone()
+    [run] = other.run_due()
+    assert run["week"] == 2
+
+
+def test_a_long_week_keeps_hold_of_the_schedules(world, monkeypatch):
+    Session, scheduler, clock, tmp = world
+    from types import SimpleNamespace
+    import api.scheduler as module
+    held = []
+    monkeypatch.setattr(module.sched, "hold", lambda db, me, now: held.append(me) or True)
+    answers = iter([SimpleNamespace(status="running")] * 3 + [None])
+    monkeypatch.setattr(scheduler.job_store, "start", lambda **kw: "job-1")
+    monkeypatch.setattr(scheduler.job_store, "get", lambda job_id: next(answers))
+    ticks = iter([0, 0, 100, 200, 300, 400, 500, 600])
+    monkeypatch.setattr(module.time, "monotonic", lambda: next(ticks))
+    scheduler.run("ts")
+    assert held and set(held) == {scheduler.me}

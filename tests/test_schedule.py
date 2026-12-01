@@ -152,3 +152,52 @@ def test_late_means_studio_wasnt_running_then():
     at = local(2026, 12, 6, 19, 0)
     assert not sched.late(at, at + timedelta(seconds=40))  # the next look
     assert sched.late(at, at + timedelta(hours=13))
+
+
+def test_one_studio_on_a_database_runs_the_schedules(db):
+    now = local(2026, 12, 2, 12, 0)
+    assert sched.hold(db, "app", now)
+    assert not sched.hold(db, "serve", now)  # the app has it
+    assert sched.hold(db, "app", now + timedelta(seconds=30))  # and keeps it, saying so
+    assert not sched.hold(db, "serve", now + timedelta(seconds=100))
+    # The app stops saying so (it crashed): taken over once it lapses.
+    assert sched.hold(db, "serve", now + timedelta(seconds=30) + sched.LEASE_FOR + timedelta(seconds=1))
+    assert not sched.hold(db, "app", now + timedelta(seconds=200))
+
+
+def test_letting_go_hands_it_over_straight_away(db):
+    now = local(2026, 12, 2, 12, 0)
+    sched.hold(db, "app", now)
+    sched.let_go(db, "serve")  # not its to let go of
+    assert not sched.hold(db, "serve", now)
+    sched.let_go(db, "app")
+    assert sched.hold(db, "serve", now)
+
+
+def test_two_taking_it_at_once_cant_both_get_it(db, monkeypatch):
+    now = local(2026, 12, 2, 12, 0)
+    sched.hold(db, "app", now - timedelta(hours=1))  # long lapsed
+    # The other Studio takes it between this one reading and writing.
+    real_execute = db.execute
+    from sqlalchemy import update
+
+    def racing(statement, *args, **kwargs):
+        if not isinstance(statement, type(update(sched.Config))):  # just as it writes
+            return real_execute(statement, *args, **kwargs)
+        monkeypatch.setattr(db, "execute", real_execute)  # once
+        real_execute(update(sched.Config).where(sched.Config.key == sched.LEASE_KEY)
+                     .values(value='{"by": "serve", "until": "x"}'))
+        return real_execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", racing)
+    assert not sched.hold(db, "app2", now)
+
+
+def test_an_unreadable_hold_is_taken_over(db):
+    sched._save(db, sched.LEASE_KEY, {"by": "app"})  # no until
+    assert sched.hold(db, "serve", local(2026, 12, 2, 12, 0))
+    row = db.query(sched.Config).filter_by(key=sched.LEASE_KEY).one()
+    row.value = "nonsense"
+    db.commit()
+    sched.let_go(db, "serve")  # unreadable: left
+    assert sched.hold(db, "serve", local(2026, 12, 2, 12, 0))

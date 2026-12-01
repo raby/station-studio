@@ -37,12 +37,18 @@ import threading
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from engine.models import Config
 
 SCHEDULES_KEY = "schedules"
 RUNS_KEY = "schedule_runs"
+LEASE_KEY = "schedule_lease"
+# How long the Studio running schedules holds that job without saying it
+# still does (it says so every look, and while a week is being made).
+LEASE_FOR = timedelta(seconds=90)
 WEEK_CHOICES = ("next", "after_on_air")
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 KEEP_RUNS = 20  # each station's latest runs, listed on its page
@@ -242,3 +248,46 @@ def due(db: Session, now: datetime) -> list[Due]:
 
 def late(at: datetime, ran: datetime) -> bool:
     return ran - at > LATE_AFTER
+
+
+def hold(db: Session, me: str, now: datetime) -> bool:
+    """Whether this Studio (`me`) runs the schedules, taking or keeping
+    the job: only one does, even with two Studios on one database (the
+    app and `station-studio serve` on another port, say), or both would
+    make the same week. Held for LEASE_FOR at a time; one that stops
+    saying so (quit, or crashed) is taken over. Compare-and-set, so two
+    taking it at once can't both get it."""
+    row = db.query(Config).filter(Config.key == LEASE_KEY).first()
+    before = row.value if row else None
+    try:
+        held = json.loads(before) if before else {}
+        until = datetime.fromisoformat(held["until"]) if held.get("by") != me else None
+    except (ValueError, TypeError, KeyError, AttributeError):
+        until = None
+    if until is not None and until > now:
+        return False  # another Studio's, and it's still there
+    value = json.dumps({"by": me, "until": (now + LEASE_FOR).isoformat()})
+    try:
+        if row is None:
+            db.add(Config(key=LEASE_KEY, value=value))
+            db.commit()
+            return True
+        done = db.execute(update(Config).where(Config.key == LEASE_KEY, Config.value == before).values(value=value))
+        db.commit()
+        return done.rowcount == 1
+    except IntegrityError:  # the other Studio made the row first
+        db.rollback()
+        return False
+
+
+def let_go(db: Session, me: str) -> None:
+    """This Studio stops running the schedules (it's quitting): another
+    one may take over straight away."""
+    row = db.query(Config).filter(Config.key == LEASE_KEY).first()
+    try:
+        mine = row is not None and json.loads(row.value or "{}").get("by") == me
+    except ValueError:
+        mine = False
+    if mine:
+        db.delete(row)
+        db.commit()
