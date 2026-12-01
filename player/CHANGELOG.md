@@ -7,6 +7,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-01
+
+Opened from its disk image, the Mac app offers to move itself into Applications.
+
 ### Added
 
 - On a Mac, opening Station Player from its disk image or the Downloads folder
