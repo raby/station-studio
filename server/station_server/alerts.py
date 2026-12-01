@@ -19,14 +19,13 @@ from __future__ import annotations
 
 import json
 import logging
-import smtplib
-import ssl
 import threading
 import time
 import urllib.parse
 import urllib.request
 from datetime import datetime
-from email.message import EmailMessage
+
+from station_appkit import mail
 
 from station_server import __version__
 from station_server.config import Alerts
@@ -75,7 +74,7 @@ def send(cfg: Alerts, title: str, message: str) -> list[str]:
         try:
             send_email(cfg, title, message)
         except Exception as exc:
-            errors.append(f"Email: {exc}")
+            errors.append(f"Email: {mail.explain(exc, mail_server(cfg))}")
     for e in errors:
         logger.warning("couldn't send the alert: %s", e)
     return errors
@@ -92,24 +91,16 @@ def send_ntfy(topic_url: str, title: str, message: str, opener=urlopen) -> None:
         resp.read()
 
 
+def mail_server(cfg: Alerts) -> mail.MailServer:
+    return mail.MailServer(host=cfg.smtp_host, port=cfg.smtp_port, security=cfg.smtp_security,
+                           user=cfg.smtp_user, password=cfg.smtp_password)
+
+
 def send_email(cfg: Alerts, title: str, message: str, smtp=None) -> None:
-    msg = EmailMessage()
-    msg["Subject"] = title
-    msg["From"] = cfg.email_from or cfg.smtp_user or cfg.email_to
-    msg["To"] = cfg.email_to
-    msg.set_content(f"{message}\n\n(Sent by Station Server {__version__}.)\n")
-    if smtp is None:
-        if cfg.smtp_security == "ssl":
-            smtp = smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port, timeout=_TIMEOUT,
-                                    context=ssl.create_default_context())
-        else:
-            smtp = smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=_TIMEOUT)
-    with smtp:
-        if cfg.smtp_security == "starttls":
-            smtp.starttls(context=ssl.create_default_context())
-        if cfg.smtp_user:
-            smtp.login(cfg.smtp_user, cfg.smtp_password)
-        smtp.send_message(msg)
+    """Through the person's own email account (station_appkit.mail, as
+    Station Studio's scheduled weeks send theirs)."""
+    mail.send(mail_server(cfg), to=cfg.email_to, sender=cfg.email_from, subject=title,
+              body=f"{message}\n\n(Sent by Station Server {__version__}.)\n", smtp=smtp, timeout=_TIMEOUT)
 
 
 def _minutes(seconds: float) -> str:

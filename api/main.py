@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from api.guard import Guard
 from api.routers import (
-    editor, stations, sources, generate, jobs, meta, rules, schedule, stationserver, week_changes,
+    editor, email_settings, stations, sources, generate, jobs, meta, rules, schedule, stationserver, week_changes,
 )
 from engine.database import make_engine, make_sessionmaker
 from engine.models import Base, Station
@@ -219,6 +219,7 @@ app.include_router(meta.router)
 app.include_router(rules.router)
 app.include_router(stationserver.router)
 app.include_router(schedule.router)
+app.include_router(email_settings.router)
 app.include_router(week_changes.router)
 
 

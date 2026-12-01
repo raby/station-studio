@@ -8,7 +8,7 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-const OFF: WeekSchedule = { on: false, day: 6, time: '19:00', week: 'next', send: false };
+const OFF: WeekSchedule = { on: false, day: 6, time: '19:00', week: 'next', send: false, email: false };
 
 function view(over: Partial<ScheduleView> = {}): ScheduleView {
   return {
@@ -28,7 +28,7 @@ function run(over: Partial<ScheduleRun> = {}): ScheduleRun {
 /** Studio, as far as the card asks it: `answers` are the schedule's
  *  states, one per GET after the first; PUTs echo the change. */
 function studio(opts: { first?: ScheduleView; later?: ScheduleView[]; target?: { station: string; auto: boolean } | null;
-  app?: unknown; putFails?: boolean } = {}) {
+  app?: unknown; putFails?: boolean; email?: string } = {}) {
   let current = opts.first ?? view();
   const later = [...(opts.later ?? [])];
   const calls: [string, RequestInit | undefined][] = [];
@@ -52,6 +52,10 @@ function studio(opts: { first?: ScheduleView; later?: ScheduleView[]; target?: {
       return json({ address: 'x', has_code: true, stations: opts.target ? { rb: opts.target } : {} });
     }
     if (url === '/api/app') return opts.app ? json(opts.app) : json({ detail: 'not found' }, 404);
+    if (url === '/api/email') {
+      return json({ to: opts.email ?? '', sender: '', host: opts.email ? 'smtp.gmail.com' : '', port: 587,
+        security: 'starttls', user: '', has_password: !!opts.email, ready: !!opts.email });
+    }
     return json({ detail: 'not found' }, 404);
   });
   return { fetchFn: fetchFn as unknown as typeof fetch, calls };
@@ -154,6 +158,23 @@ describe('Every week, by itself', () => {
     expect(runs).toHaveTextContent('Station Server has no week on air.');
     expect(runs).toHaveTextContent(/it was due .*19:00 \(and 1 time before that\), when Studio wasn't running/);
     expect(runs.querySelectorAll('li.problem, li.failed')).toHaveLength(2);
+  });
+
+  it('emails each week once email is set up', async () => {
+    const { fetchFn } = studio();
+    const first = render(Card, { props: { slug: 'rb', fetchFn } });
+    const off = (await first.findByTestId('sched-email')) as HTMLInputElement;
+    expect(off.disabled).toBe(true);
+    expect(first.getByText(/set up/)).toHaveTextContent('Settings › Email');
+    cleanup();
+    const ready = studio({ email: 'rob@example.com' });
+    const { findByTestId, getByText } = render(Card, { props: { slug: 'rb', fetchFn: ready.fetchFn } });
+    const box = (await findByTestId('sched-email')) as HTMLInputElement;
+    await waitFor(() => expect(box.disabled).toBe(false));
+    expect(getByText('Email it to rob@example.com')).toBeInTheDocument();
+    await fireEvent.click(box);
+    const put = ready.calls.filter(([, i]) => i?.method === 'PUT').map(([, i]) => JSON.parse(String(i?.body)));
+    expect(put.at(-1)).toEqual({ ...OFF, email: true });
   });
 
   it("says why a change didn't take", async () => {

@@ -367,3 +367,31 @@ def test_listen_plays_the_broadcast_and_the_count_shows(api, exports, icecast, m
     threading.Thread(target=lambda: api(f"/api/stations/{sid}/on", {"on": False})).start()
     assert wait_for(lambda: api("/api/state")[1]["stations"][0]["state"] == "off")
     assert api("/api/state")[1]["stations"][0]["audience"] is None
+
+
+def test_an_alert_email_that_cant_go_says_why(monkeypatch):
+    import smtplib
+
+    from station_appkit import mail
+
+    class Refusing:
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def starttls(self, context):
+            pass
+
+        def login(self, user, password):
+            raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")
+
+    monkeypatch.setattr(mail.smtplib, "SMTP", Refusing)
+    cfg = Alerts(email_to="rob@example.com", smtp_host="smtp.gmail.com", smtp_user="rob@gmail.com",
+                 smtp_password="usual-password")
+    [error] = alerts.send(cfg, "Rebirth Classics is off air", "Since 03:12")
+    assert error.startswith("Email: The mail server didn't accept the user name and password. For Gmail or iCloud")

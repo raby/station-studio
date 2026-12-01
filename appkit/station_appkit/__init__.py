@@ -1,7 +1,8 @@
 """What Station Studio, Station Player and Station Server share as desktop
 apps: the new-version check (updates), the self-updater (selfupdate), the
 app window (window, and on the Mac macwindow), Move to Applications on the
-Mac (macmove), start at login (login) and the log file (applog).
+Mac (macmove), start at login (login), email (mail) and the log file
+(applog).
 
 Each app describes itself once, as an `App`, and hands that in.
 """

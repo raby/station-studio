@@ -3,7 +3,8 @@
 Each station can have a schedule: a day and time each week when Studio
 generates the station's next week, exports it to the exports folder
 (where Station Player and Station Server find it), and, if chosen,
-sends it to Station Server over the link. api/scheduler.py runs them,
+sends it to Station Server over the link, and emails it (Settings ›
+Email, engine/week_email.py). api/scheduler.py runs them,
 inside Studio: it has to be running then (the app can start at login).
 A time missed because Studio wasn't running (the computer asleep or off)
 is caught up once, as soon as Studio next starts, and the run says so.
@@ -23,7 +24,7 @@ Stored as two JSON values in the Config table, apart so that saving a
 schedule and recording a run never write over each other:
 
     schedules:      {"<slug>": {"on": true, "day": 6, "time": "19:00",
-                                "week": "next", "send": false}}
+                                "week": "next", "send": false, "email": false}}
     schedule_runs:  {"<slug>": {"handled": "<iso>", "runs": [<newest first>]}}
 
 `handled` is the latest scheduled time already dealt with (run, or
@@ -70,6 +71,7 @@ class Schedule:
     time: str = "19:00"  # HH:MM, the computer's clock
     week: str = "next"
     send: bool = False  # also send it to Station Server
+    email: bool = False  # and email it (Settings › Email, engine/week_email.py)
 
     @property
     def hour(self) -> int:
@@ -97,7 +99,8 @@ def clean(raw: dict) -> Schedule:
     week = str(raw.get("week", "next"))
     if week not in WEEK_CHOICES:
         raise ValueError("Which week: the next one, or the one after Station Server's on air")
-    return Schedule(on=bool(raw.get("on")), day=day, time=time, week=week, send=bool(raw.get("send")))
+    return Schedule(on=bool(raw.get("on")), day=day, time=time, week=week, send=bool(raw.get("send")),
+                    email=bool(raw.get("email")))
 
 
 def _load(db: Session, key: str) -> dict:

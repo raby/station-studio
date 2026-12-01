@@ -24,6 +24,7 @@ class ScheduleIn(BaseModel):
     time: str = "19:00"
     week: str = "next"
     send: bool = False
+    email: bool = False
 
 
 def _station(db: Session, slug: str) -> Station:
@@ -38,7 +39,7 @@ def _view(db: Session, slug: str, scheduler: Scheduler) -> dict:
     schedule = sched.get(db, slug)
     return {
         "schedule": {"on": schedule.on, "day": schedule.day, "time": schedule.time,
-                     "week": schedule.week, "send": schedule.send},
+                     "week": schedule.week, "send": schedule.send, "email": schedule.email},
         "next_at": sched.next_due(schedule, now).isoformat(timespec="minutes") if schedule.on else None,
         "running": scheduler.running(slug),
         "runs": sched.runs(db, slug),

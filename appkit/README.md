@@ -24,6 +24,9 @@ Player and Station Server share as desktop apps, so each is written once:
   disk image or Downloads, the downloaded Mac app offers to move itself
   into Applications and open again from there, as many Mac apps do; the
   page shows it in place of Update now until then.
+- **Email** (`station_appkit.mail`): sending through the person's own
+  email account (its SMTP server), with what went wrong in plain words:
+  Station Server's alerts and Station Studio's emailed weeks.
 - **The log file** (`station_appkit.applog`): beside the app's data, kept
   to a few megabytes.
 

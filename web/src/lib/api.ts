@@ -2146,6 +2146,8 @@ export interface WeekSchedule {
   week: 'next' | 'after_on_air';
   /** Also send it to Station Server. */
   send: boolean;
+  /** And email it, through Settings › Email. */
+  email: boolean;
 }
 
 /** One run of a schedule, newest first on the page. */
@@ -2170,6 +2172,8 @@ export interface ScheduleRun {
   message: string;
   exported: string | null;
   sent: StationServerSent | null;
+  /** Who it was emailed to; null when it wasn't. */
+  emailed?: string | null;
   problems: string[];
   /** When it finished (ISO). */
   finished?: string;
@@ -2200,3 +2204,39 @@ export const runScheduleNow = (slug: string, fetch_ = fetch): Promise<ScheduleVi
   fetch_(`/api/stations/${encodeURIComponent(slug)}/schedule/run`, { method: 'POST' }).then((r) =>
     json<ScheduleView>(r),
   );
+
+// ---- Settings › Email (api/routers/email_settings.py) -------------------------------
+
+/** The person's own email account, that scheduled weeks are emailed
+ *  through (its password never comes back: `has_password`). */
+export interface EmailAccount {
+  to: string;
+  /** From; empty: the user name. */
+  sender: string;
+  host: string;
+  port: number;
+  security: 'starttls' | 'ssl' | 'none';
+  user: string;
+  has_password: boolean;
+  /** Set up enough to send. */
+  ready: boolean;
+}
+
+/** What the page sends: a blank password keeps the one kept. */
+export type EmailAccountIn = Omit<EmailAccount, 'has_password' | 'ready' | 'port'> & {
+  port: number | string;
+  password: string;
+};
+
+export const getEmailAccount = (fetch_ = fetch): Promise<EmailAccount> =>
+  fetch_('/api/email').then((r) => json<EmailAccount>(r));
+
+export const saveEmailAccount = (account: EmailAccountIn, fetch_ = fetch): Promise<EmailAccount> =>
+  fetch_('/api/email', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(account),
+  }).then((r) => json<EmailAccount>(r));
+
+export const sendTestEmail = (fetch_ = fetch): Promise<{ sent: string }> =>
+  fetch_('/api/email/test', { method: 'POST' }).then((r) => json<{ sent: string }>(r));

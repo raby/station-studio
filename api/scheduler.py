@@ -4,15 +4,17 @@ A thread started with the app (api/main.py's lifespan) looks every half
 minute for schedules whose time has come, and runs each: it works out
 the week, generates it exactly as the Generate button does (the same
 background job, api/routers/jobs.py begin_generate), exports it to the
-exports folder, and, if chosen, sends it to Station Server. Each run is
-recorded on the station (engine.schedule.record) with what it did and
-any problem, for the station's page.
+exports folder, and, if chosen, sends it to Station Server and emails
+it (engine/week_email.py). Each run is recorded on the station
+(engine.schedule.record) with what it did and any problem, for the
+station's page.
 
 Run now (the station's page) runs a station's schedule straight away,
 without changing when it next runs by itself.
 
 Nothing is asked of anyone: a week is made from the station's rules
-alone, and a week that's there already is left as it is.
+alone, and a week that's there already isn't made again (it's exported,
+sent and emailed as it is).
 """
 from __future__ import annotations
 
@@ -26,12 +28,14 @@ from typing import Any, Callable
 
 from fastapi import HTTPException
 from sqlalchemy import func
+from station_appkit import mail
 from sqlalchemy.orm import Session, sessionmaker
 
 from api.job_runner import JobStartConflict, JobStore
 from engine import schedule as sched
 from engine import stationserver
-from engine.exporter import export_playlist_to_disk
+from engine import week_email
+from engine.exporter import export_playlist, export_playlist_to_disk
 from engine.models import Playlist, Station
 from engine.template import TemplateError, parse_template
 
@@ -153,7 +157,7 @@ class Scheduler:
             "late": bool(due and sched.late(due, seen or started)),
             "missed": missed,
             "week": None, "playlist_id": None, "made": False, "status": "failed", "message": "",
-            "exported": None, "sent": None, "problems": [],
+            "exported": None, "sent": None, "emailed": None, "problems": [],
         }
         try:
             with self.session_factory() as db:
@@ -190,7 +194,7 @@ class Scheduler:
         return {"at": at.isoformat(timespec="seconds"), "due": due.isoformat(timespec="seconds") if due else None,
                 "by": "schedule" if due else "hand", "late": False, "missed": missed, "week": None,
                 "playlist_id": None, "made": False, "status": "skipped", "message": message, "exported": None, "sent": None,
-                "problems": []}
+                "emailed": None, "problems": []}
 
     def _say(self, slug: str, doing: str) -> None:
         with self._lock:
@@ -269,8 +273,28 @@ class Scheduler:
                     run["sent"] = {**answer, "missing": missing[:MISSING_KEPT]}
                 except stationserver.LinkError as exc:
                     run["problems"].append(f"It wasn't sent to Station Server: {exc}")
+        if schedule.email:
+            self._email(db, station, run, path)
         if run["problems"]:
             run["status"] = "problem"
+
+    def _email(self, db: Session, station: Station, run: dict, path) -> None:
+        """Email the week (engine/week_email.py): last, so the email says
+        how exporting and sending went."""
+        settings = week_email.load(db)
+        if not settings.ready:
+            run["problems"].append("It wasn't emailed: set up email in Settings › Email first.")
+            return
+        self._say(station.slug, f"Emailing week {run['week']}")
+        try:
+            data = path.read_bytes() if path is not None else export_playlist(db, run["playlist_id"])
+            subject, body = week_email.week_email(db, station, run)
+            # What goes wrong emailing goes in the run, not the email.
+            week_email.send(settings, subject, body,
+                            [mail.Attachment(f"{run['week']:03d}.xml", data, "application/xml")])
+            run["emailed"] = settings.to
+        except Exception as exc:  # the mail server's, or the network's, in words
+            run["problems"].append(f"It wasn't emailed: {mail.explain(exc, settings.server())}")
 
     def _which_week(self, db: Session, station: Station, schedule: sched.Schedule) -> int:
         if schedule.week == "after_on_air":
