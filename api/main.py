@@ -157,7 +157,12 @@ async def lifespan(app: FastAPI):
         if engine is not None:
             engine.dispose()
 
-    # Scheduled weeks (api/scheduler.py): run while Studio runs.
+    # Scheduled weeks (api/scheduler.py): run while Studio runs. The
+    # tests turn it off (tests/conftest.py), so an app started by a test
+    # never makes weeks in a database of yours.
+    if os.environ.get("STATION_STUDIO_SCHEDULER", "").strip().lower() == "off":
+        yield
+        return
     from api.scheduler import get_scheduler
     scheduler = get_scheduler()
     scheduler.start()

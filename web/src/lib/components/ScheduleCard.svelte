@@ -210,7 +210,7 @@
 
     {#if view.runs.length}
       <h3>Runs</h3>
-      <ul class="runs" data-testid="sched-runs">
+      <ul class="runs" aria-live="polite" data-testid="sched-runs">
         {#each view.runs.slice(0, 8) as run}
           <li class={run.status}>
             <span class="when">{whenText(run)}</span>

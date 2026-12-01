@@ -478,3 +478,27 @@ def test_waiting_for_another_stations_run_isnt_late(world):
     clock.at = due + timedelta(minutes=20)  # the other station's week took a while
     run = scheduler.run("ts", due=due, seen=due + timedelta(seconds=20))
     assert run["status"] == "ok" and not run["late"]
+
+
+def test_the_app_runs_the_scheduler_unless_told_not_to(monkeypatch, tmp_path):
+    import api.scheduler as module
+    started = []
+
+    class Fake:
+        def start(self):
+            started.append("start")
+
+        def stop(self):
+            started.append("stop")
+
+    monkeypatch.setattr(module, "_SINGLETON", Fake())
+    monkeypatch.setenv("STATION_STUDIO_DB_URL", f"sqlite:///{tmp_path}/app.db")
+    monkeypatch.setenv("STATION_STUDIO_SCHEDULER", "on")
+    with TestClient(app, base_url="http://localhost"):
+        assert started == ["start"]
+    assert started == ["start", "stop"]
+    monkeypatch.setenv("STATION_STUDIO_SCHEDULER", "off")  # as the tests have it
+    started.clear()
+    with TestClient(app, base_url="http://localhost"):
+        pass
+    assert started == []
