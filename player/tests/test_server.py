@@ -117,6 +117,7 @@ def test_ping_and_the_mac_app_window(running, monkeypatch):
     resp, data = request(port, "GET", "/api/ping")
     assert resp.status == 200 and json.loads(data) == {"version": __version__}
     assert json.loads(request(port, "GET", "/api/state")[1])["mac_app"] is False
+    assert json.loads(request(port, "GET", "/api/state")[1])["move_first"] is False
     # A browser page asking for the Mac app's window.
     resp, _ = request(port, "POST", "/api/window", {}, {"X-Station-Player": "1"})
     assert resp.status == 409  # nothing to open it with here

@@ -276,6 +276,7 @@ def test_window_route_opens_the_mac_apps_own_window(api, monkeypatch, tmp_path):
     status, body = api("/api/window", {})
     assert status == 409  # not the Mac app
     assert api("/api/state")[1]["mac_app"] is False
+    assert api("/api/state")[1]["move_first"] is False
     import station_server.window as window
     opened = []
     monkeypatch.setattr(window, "mac_app_bundle", lambda: tmp_path / "Station Server.app")

@@ -37,6 +37,8 @@ installer = [
     "certifi",
     "pyobjc-framework-WebKit; sys_platform == 'darwin'",
     "pyobjc-framework-Quartz; sys_platform == 'darwin'",
+    # The Mac disk image, laid out with an arrow (packaging/dmg/settings.py).
+    "dmgbuild>=2.0,<3; sys_platform == 'darwin'",
 ]
 
 # In this repo, station-appkit is the one in appkit/ (the downloads bundle

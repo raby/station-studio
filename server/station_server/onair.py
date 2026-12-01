@@ -21,6 +21,7 @@ import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from station_appkit import macmove
 from station_appkit import report as problem_report
 from station_player.library import AUDIO_EXTENSIONS, Track
 from station_player.logos import LogoStore
@@ -769,6 +770,8 @@ class ServerApp:
     def __init__(self, store: ConfigStore, ffmpeg: str | None = None, login: Login | None = None) -> None:
         self.store = store
         self.login = login or Login()
+        bundle = mac_app_bundle()
+        self.move_first = bundle is not None and macmove.cannot_update_here(bundle)
         self.ffmpeg_error: str | None = None
         if ffmpeg is None:
             try:
@@ -1023,6 +1026,8 @@ class ServerApp:
             "bundled": bundled(),
             # The downloaded Mac app, which has a window of its own (macwindow.py).
             "mac_app": mac_app_bundle() is not None,
+            # Run from its disk image: Move to Applications in place of Update now.
+            "move_first": self.move_first,
             "stations": [self.runners[s.id].status() for s in self.config.stations],
         }
 

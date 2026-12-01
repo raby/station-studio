@@ -244,6 +244,26 @@ def _quit_server(url: str) -> None:
         pass
 
 
+def _offer_move(port: int, url: str) -> bool:
+    """Opened from the disk image or Downloads: offer to move into
+    Applications (station_appkit.macmove). True when it's moving, and
+    opens again from there once this has quit."""
+    import time
+    from station_appkit import macmove
+    from station_server.appinfo import APP
+    from station_server.window import mac_app_bundle
+
+    def quit_running() -> None:
+        if not _running(port):
+            return
+        _quit_server(url)
+        end = time.time() + 30
+        while _running(port) and time.time() < end:
+            time.sleep(0.25)
+
+    return macmove.offer(APP, mac_app_bundle(), quit_running=quit_running)
+
+
 def _own_mac_window(url: str) -> int:
     """The Mac app is Station Server's window until Quit."""
     from station_server import macwindow  # needs PyObjC, which only the Mac app carries
@@ -275,6 +295,9 @@ def _app(args) -> int:
     store = ConfigStore()
     if bundled() or os.environ.get(CHILD_ENV):
         _log_to_file(store.home)
+    if (bundled() and sys.platform == "darwin" and app_executable() != Path(sys.executable)
+            and not args.no_window and _offer_move(args.port, url)):
+        return 0
     if bundled():
         _replace_older(args.port, url)
     if bundled():

@@ -111,7 +111,7 @@ const HELP = [
     "You'll need a free GitHub account. If something went wrong, the log file helps: have a look before you attach it, as it lists the names of files and folders Station Player has used.",
   ], () => reportActions()],
   ["install", "Installing it on another computer", [
-    ["On a Mac: download ", ["Station Player for Mac"], " from the download page, open it and drag Station Player into Applications. The first time you open it, macOS says it can't check it for malicious software, because it comes from a person rather than the App Store: open ", ["System Settings › Privacy & Security"], ", scroll down and press ", ["Open Anyway"], ". You only do this once."],
+    ["On a Mac: download ", ["Station Player for Mac"], " from the download page, open it and drag Station Player into Applications (opened from the download instead, it offers to move itself there). The first time you open it, macOS says it can't check it for malicious software, because it comes from a person rather than the App Store: open ", ["System Settings › Privacy & Security"], ", scroll down and press ", ["Open Anyway"], ". You only do this once."],
     ["On Windows: download ", ["Station Player for Windows"], " and run it. If Windows says it protected your PC, press ", ["More info"], " then ", ["Run anyway"], ". It installs for you alone, with no administrator password, and puts Station Player in the Start menu."],
     "To remove it: on a Mac, turn off start-at-login in Settings › App, then drag Station Player from Applications to the Bin. On Windows, use Settings › Apps like any other program.",
   ], { label: "Open the download page", href: "https://github.com/raby/station-studio/releases?q=player&expanded=true" }],

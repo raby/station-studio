@@ -312,20 +312,39 @@ function renderUpdate() {
     box.hidden = true;
     return;
   }
+  const move = S.state.move_first;
   box.replaceChildren(...[
     el("div", {}, `Station Server ${latest} is out.`),
+    move ? el("div", { class: "help" }, moveFirstText()) : null,
     whatsNewNotes(S.state.update_notes),
     u && u.stage === "failed" && u.version === latest ? updateFailure(u) : null,
     el("div", { class: "row" },
-      S.state.can_update
-        ? el("button", { type: "button", class: "btn small primary", onclick: () => startUpdate(latest) }, "Update now")
-        : el("a", { class: "btn small primary", href: S.state.release_page, target: "_blank", rel: "noopener" }, "Download it"),
+      move
+        ? (NATIVE ? el("button", { type: "button", class: "btn small primary", onclick: () => tellApp("move") }, "Move to Applications") : null)
+        : S.state.can_update
+          ? el("button", { type: "button", class: "btn small primary", onclick: () => startUpdate(latest) }, "Update now")
+          : el("a", { class: "btn small primary", href: S.state.release_page, target: "_blank", rel: "noopener" }, "Download it"),
       el("button", {
         type: "button", class: "btn small",
         onclick: () => { remember("dismissed-update", latest); renderUpdate(); },
       }, "Not now")),
   ].filter(Boolean));  // replaceChildren, unlike el(), would show a null
   box.hidden = false;
+}
+
+// Opened from its disk image (or macOS's copy of a download), the Mac app
+// can't update itself: it moves into Applications first (the app asks,
+// then moves and reopens; station_appkit/macmove.py).
+function moveFirstText() {
+  return NATIVE
+    ? "Move it into Applications first: it can't update from its disk image or Downloads."
+    : "To update, quit Station Server, drag it into your Applications folder and open it from there.";
+}
+
+// The same, for Settings, with or without a new version out.
+function movedFirstSettingsText() {
+  return "Station Server is open from its disk image or Downloads, where Update now and start at login can't work."
+    + (NATIVE ? "" : " Quit Station Server, drag it into your Applications folder and open it from there.");
 }
 
 // What the new version (and any between) changes, from its release notes:
@@ -358,6 +377,10 @@ function updateFailure(u) {
 // and the new one starts (putting the stations that were on air back on
 // air); this page waits for it and reloads into it.
 async function startUpdate(version) {
+  if (S.state?.move_first) {
+    if (NATIVE) tellApp("move");
+    return;
+  }
   const live = (S.state?.stations || []).filter((s) => s.state === "on").length;
   if (live && !confirm(`Update now? ${live === 1 ? "The station goes" : `The ${live} stations go`} off air for a moment while Station Server restarts, then back on air.`)) return;
   const from = S.state.version;
@@ -419,8 +442,12 @@ function updateSettings() {
   return el("div", { id: "update-settings", class: "update-settings" },
     el("p", { role: "status" }, line),
     u && u.stage === "failed" ? updateFailure(u) : null,
+    S.state?.move_first ? el("p", { class: "help", id: "move-first" }, movedFirstSettingsText()) : null,
     el("div", { class: "row" },
-      latest && !busy && S.state.can_update ? el("button", {
+      S.state?.move_first && NATIVE && !busy ? el("button", {
+        type: "button", class: "btn primary", id: "btn-move", onclick: () => tellApp("move"),
+      }, "Move to Applications") : null,
+      latest && !busy && S.state.can_update && !S.state.move_first ? el("button", {
         type: "button", class: "btn primary", id: "btn-update", onclick: () => startUpdate(latest),
       }, `Update to ${latest}`) : null,
       latest && !busy && !S.state.can_update
@@ -1265,6 +1292,9 @@ function renderSettings() {
   });
   const login = el("input", { type: "checkbox" });
   login.checked = !!S.state?.login;
+  // It can't work from the disk image (station_appkit.login): greyed out
+  // until Station Server has moved into Applications.
+  login.disabled = !!S.state?.move_first;
   login.addEventListener("change", async () => {
     try { setState(await api("/api/settings", { login: login.checked })); toast("Saved"); } catch (e) { toast(e.message); login.checked = !login.checked; }
   });
@@ -1272,6 +1302,7 @@ function renderSettings() {
     startup: () => [
       el("h2", {}, "Start when this computer starts"),
       el("label", { class: "check", style: "display:flex;gap:8px;align-items:center" }, login, "Start Station Server when I log in"),
+      S.state?.move_first ? el("p", { class: "help" }, movedFirstSettingsText()) : null,
       el("p", { class: "help" }, "Turn this on for the station's computer: after a restart, a power cut or Windows updates, Station Server starts in the background and the stations that were on air go back on air, with no window until you open one. On a Mac it is also started again if it ever stops unexpectedly. For a computer nobody logs in to, set Windows or macOS to log in automatically."),
     ],
     alerts: () => [alertsSettings()],

@@ -2701,3 +2701,41 @@ def test_the_mac_apps_window_is_told_the_appearance(browser, player):
         assert pg.evaluate("told.filter((m) => m.startsWith('appearance:')).at(-1)") == "appearance:dark"
     finally:
         ctx.close()
+
+
+def test_run_from_its_disk_image_the_mac_app_moves_before_it_updates(browser, player):
+    """Opened from the disk image, Update now can't work: the notice and
+    Settings offer Move to Applications, which the app's window does
+    (station_appkit/macmove.py); in a browser they say how instead."""
+    app, url, _ = player
+    app.desktop.bundled = True
+    app.move_first = True
+    app.latest_version = "99.0.0"
+    ctx = browser.new_context()
+    try:
+        pg = ctx.new_page()
+        pg.add_init_script("""window.told = [];
+          window.webkit = { messageHandlers: { stationApp: { postMessage: (m) => window.told.push(m) } } };""")
+        pg.goto(url)
+        note = pg.locator("#update")
+        note.wait_for(state="visible")
+        sync_api.expect(note).to_contain_text("Move it into Applications first")
+        sync_api.expect(note.get_by_role("button", name="Update now")).to_have_count(0)
+        note.get_by_role("button", name="Move to Applications").click()
+        assert pg.evaluate("told.filter((m) => m === 'move').length") == 1
+        open_settings(pg, "app")
+        sync_api.expect(pg.locator("#move-first")).to_contain_text(
+            "Station Player is open from its disk image or Downloads, where Update now and start at login can't work.")
+        sync_api.expect(pg.locator("#btn-update")).to_have_count(0)
+        sync_api.expect(pg.locator('#view input[data-key="login"]')).to_be_disabled()
+        pg.locator("#btn-move").click()
+        assert pg.evaluate("told.filter((m) => m === 'move').length") == 2
+        # Without the app's window (a browser tab): how to move it, and no button.
+        tab = ctx.new_page()
+        tab.goto(url)
+        tab.locator("#update").wait_for(state="visible")
+        sync_api.expect(tab.locator("#update")).to_contain_text("drag it into your Applications folder")
+        sync_api.expect(tab.locator("#update").get_by_role("button", name="Move to Applications")).to_have_count(0)
+        sync_api.expect(tab.locator("#update").get_by_role("button", name="Update now")).to_have_count(0)
+    finally:
+        ctx.close()

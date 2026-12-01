@@ -6,6 +6,21 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- On a Mac, opening Station Studio from its disk image or the Downloads folder
+  asks whether to move it into Applications, as most Mac apps do: Move
+  and Reopen puts it there (replacing an older copy, which goes in the
+  Trash), ejects the disk image and opens it again from Applications.
+  Station Studio's app menu has Move to Applications… for later.
+- Until it's moved, a new version's note offers Move to Applications in
+  place of Update now, which couldn't work from the disk image.
+
+### Changed
+
+- The Mac disk image shows the app and the Applications folder side by
+  side, with an arrow from one to the other and what to do.
+
 ## [1.27.0] - 2026-11-30
 
 Choose light, dark or match the computer, in Settings › Appearance.

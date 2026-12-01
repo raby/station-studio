@@ -127,3 +127,56 @@ def test_start_at_login_keeps_the_names_earlier_versions_wrote(tmp_path):
     }
     # The Run key value on Windows is the app's name.
     assert {a.app.name for a in (studio, server, player)} == {"Station Studio", "Station Server", "Station Player"}
+
+
+@pytest.mark.parametrize("key", APPS)
+def test_the_disk_image_is_laid_out_and_moving_out_of_it_is_checked(key):
+    """Each disk image is made from packaging/dmg/settings.py (the arrow
+    onto Applications), and its workflow opens it and checks Move to
+    Applications with the names the app reads (station_appkit.macmove)."""
+    module, *_, installers, _ = APPS[key]
+    app = app_of(module)
+    workflow = (WORKFLOWS / installers).read_text()
+    assert "python -m dmgbuild -s packaging/dmg/settings.py" in workflow
+    assert f'-D app="build/dist/{app.name}.app"' in workflow
+    assert "hdiutil create" not in workflow
+    spec = (ROOT / APPS[key][2]).read_text()
+    bundle_id = re.search(r'bundle_identifier="([^"]+)"', spec).group(1)
+    assert (f'bash packaging/dmg/check_dmg.sh "{app.name}" {app.env_prefix} {bundle_id} '
+            f"http://127.0.0.1:{app.port}/") in workflow
+    check = (ROOT / "packaging" / "dmg" / "check_dmg.sh").read_text()
+    assert '--env "${PREFIX}_MOVE=move"' in check and '"${PREFIX}_APPLICATIONS=$APPS"' in check
+    if key != "studio":  # Studio's workflow runs for any change under packaging/
+        assert "      - 'packaging/dmg/**'" in workflow
+
+
+def _png_size(path: Path) -> tuple[int, int]:
+    import struct
+    head = path.read_bytes()[:24]
+    assert head[:8] == b"\x89PNG\r\n\x1a\n", path
+    return struct.unpack(">II", head[16:24])
+
+
+def test_the_disk_images_icons_sit_where_its_background_expects_them(tmp_path):
+    import plistlib
+    import runpy
+    dmg = ROOT / "packaging" / "dmg"
+    app = tmp_path / "Station Test.app"
+    (app / "Contents").mkdir(parents=True)
+    with open(app / "Contents" / "Info.plist", "wb") as f:
+        plistlib.dump({"CFBundleIconFile": "icon"}, f)
+    settings = runpy.run_path(str(dmg / "settings.py"),
+                              init_globals={"defines": {"app": str(app), "background": "bg.png"}})
+    assert settings["files"] == [str(app)] and settings["symlinks"] == {"Applications": "/Applications"}
+    assert settings["icon"] == str(app / "Contents" / "Resources" / "icon.icns")
+    background = dmg / "make_background.py"
+    text = background.read_text()
+    width, height = (int(n) for n in re.search(r"^WIDTH, HEIGHT = (\d+), (\d+)", text, re.M).groups())
+    app_x, folder_x, icon_y, icon = (int(n) for n in re.search(
+        r"^APP_X, FOLDER_X, ICON_Y, ICON = (\d+), (\d+), (\d+), (\d+)", text, re.M).groups())
+    assert settings["window_rect"][1] == (width, height)
+    assert settings["icon_locations"] == {"Station Test.app": (app_x, icon_y), "Applications": (folder_x, icon_y)}
+    assert settings["icon_size"] == icon
+    # The pictures are drawn at that size, and twice it for Retina screens.
+    assert _png_size(dmg / "background.png") == (width, height)
+    assert _png_size(dmg / "background@2x.png") == (width * 2, height * 2)

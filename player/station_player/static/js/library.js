@@ -47,18 +47,37 @@ function renderUpdate() {
     box.hidden = true;
     return;
   }
+  const move = S.lib.move_first;
   box.replaceChildren(...[  // (replaceChildren would show a null as "null")
     el("div", {}, `Station Player ${latest} is out.`),
+    move ? el("div", { class: "help" }, moveFirstText()) : null,
     whatsNewNotes(S.lib.update_notes),
     u && u.stage === "failed" && u.version === latest ? updateFailure(u) : null,
     el("div", { class: "row" },
-      el("button", { type: "button", class: "btn small primary", onclick: () => startUpdate(latest) }, "Update now"),
+      !move ? el("button", { type: "button", class: "btn small primary", onclick: () => startUpdate(latest) }, "Update now")
+        : NATIVE ? el("button", { type: "button", class: "btn small primary", onclick: () => tellApp("move") }, "Move to Applications")
+          : null,
       el("button", {
         type: "button", class: "btn small",
         onclick: () => { store("dismissed-update", latest); renderUpdate(); },
       }, "Not now")),
   ].filter(Boolean));
   box.hidden = false;
+}
+
+// Opened from its disk image (or macOS's copy of a download), the Mac app
+// can't update itself: it moves into Applications first (the app asks,
+// then moves and reopens; station_appkit/macmove.py).
+function moveFirstText() {
+  return NATIVE
+    ? "Move it into Applications first: it can't update from its disk image or Downloads."
+    : "To update, quit Station Player, drag it into your Applications folder and open it from there.";
+}
+
+// The same, for Settings › App, with or without a new version out.
+function movedFirstSettingsText() {
+  return "Station Player is open from its disk image or Downloads, where Update now and start at login can't work."
+    + (NATIVE ? "" : " Quit Station Player, drag it into your Applications folder and open it from there.");
 }
 
 // What the new version (and any between) changes, from its release notes:
@@ -89,6 +108,10 @@ function updateFailure(u) {
 // Update now: the player downloads and installs the new version, quits,
 // and the new one starts; this page waits for it and reloads into it.
 async function startUpdate(version) {
+  if (S.lib.move_first) {
+    if (NATIVE) tellApp("move");
+    return;
+  }
   if (activeRecordings().length && !confirm("Updating stops your recordings (what's recorded so far is saved). Update now?")) return;
   const from = S.lib.version;
   try {

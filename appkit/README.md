@@ -20,6 +20,10 @@ Player and Station Server share as desktop apps, so each is written once:
 - **Start at login** (`station_appkit.login`): a LaunchAgent on the Mac,
   the Run key on Windows, an autostart entry on Linux; never from the
   disk image, and an entry left by another copy brought up to date.
+- **Move to Applications** (`station_appkit.macmove`): opened from its
+  disk image or Downloads, the downloaded Mac app offers to move itself
+  into Applications and open again from there, as many Mac apps do; the
+  page shows it in place of Update now until then.
 - **The log file** (`station_appkit.applog`): beside the app's data, kept
   to a few megabytes.
 

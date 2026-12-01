@@ -282,7 +282,52 @@ def _mac_app(monkeypatch, tmp_path, running):
     monkeypatch.setattr(desktop, "_own_mac_window", lambda base: windows.append(base) or 0)
     monkeypatch.setattr(desktop, "_start_mac_helper", helpers.append)
     monkeypatch.setattr(desktop, "wait_for", lambda base, s: True)
+    monkeypatch.setattr(desktop, "_offer_move", lambda base: False)  # in Applications
     return windows, helpers
+
+
+def test_mac_app_moving_to_applications_leaves_it_to_the_moved_one(monkeypatch, tmp_path):
+    windows, helpers = _mac_app(monkeypatch, tmp_path, None)
+    offered = []
+    monkeypatch.setattr(desktop, "_offer_move", lambda base: offered.append(base) or True)
+    assert desktop.main([]) == 0
+    assert offered == ["http://127.0.0.1:8001/"] and windows == [] and helpers == []
+    # Started without a window (at login, or by a link): nobody to ask.
+    offered.clear()
+    assert desktop.main(["--no-browser"]) == 0
+    assert offered == []
+
+
+def test_the_move_offer_stops_a_copy_running_without_its_window(monkeypatch):
+    from station_appkit import macmove
+
+    from station_studio import window
+    got = {}
+    monkeypatch.setattr(window, "mac_app_bundle", lambda: Path("/Volumes/Station Studio/Station Studio.app"))
+    monkeypatch.setattr(macmove, "offer", lambda app, bundle, quit_running: got.update(
+        app=app, bundle=bundle, quit_running=quit_running) or True)
+    assert desktop._offer_move("http://127.0.0.1:8001/") is True
+    assert got["app"] == APP and got["bundle"] == Path("/Volumes/Station Studio/Station Studio.app")
+    quits = []
+    monkeypatch.setattr(desktop, "quit_instance", lambda base: quits.append(base) or True)
+    monkeypatch.setattr(desktop, "running_instance", lambda base: None)
+    got["quit_running"]()
+    assert quits == []  # nothing running
+    monkeypatch.setattr(desktop, "running_instance", lambda base: {"service": "station-studio", "app": True})
+    got["quit_running"]()
+    assert quits == ["http://127.0.0.1:8001/"]
+
+
+def test_run_from_the_disk_image_the_page_offers_the_move_first(monkeypatch):
+    from station_studio import window
+    client, desk, _ = make_app()
+    assert client.get("/api/app").json()["move_first"] is False
+    for place, first in (("/Volumes/Station Studio/Station Studio.app", True),
+                         ("/private/var/folders/x/T/AppTranslocation/A/d/Station Studio.app", True),
+                         ("/Applications/Station Studio.app", False)):
+        monkeypatch.setattr(window, "mac_app_bundle", lambda place=place: Path(place))
+        client, desk, _ = make_app()
+        assert client.get("/api/app").json()["move_first"] is first, place
 
 
 def test_mac_app_is_station_studios_own_window(monkeypatch, tmp_path):

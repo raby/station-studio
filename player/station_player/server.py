@@ -33,6 +33,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 from station_player import __version__, loudness, myplaylists, pagescript, picks, qr, radio, remote, selfupdate, setup, updates
+from station_appkit import macmove
 from station_appkit import report as problem_report
 from station_appkit.selfupdate import install_kind
 
@@ -216,7 +217,10 @@ class PlayerApp:
         # which browser the player's own window uses (None: opens in a tab)
         self.window_browser = browser_name(find_browser())
         # the downloaded Mac app, whose own window shows the player instead
-        self.mac_app = mac_app_bundle() is not None
+        bundle = mac_app_bundle()
+        self.mac_app = bundle is not None
+        # Run from its disk image: Move to Applications in place of Update now.
+        self.move_first = bundle is not None and macmove.cannot_update_here(bundle)
         self.latest_version: str | None = None
         self._update_lock = threading.Lock()
         self.checked_by_hand = False
@@ -326,6 +330,7 @@ class PlayerApp:
             "recordings_folder": str(self.recorder.folder),
             "window_browser": self.window_browser,
             "mac_app": self.mac_app,
+            "move_first": self.move_first,
             "remote": self.remote_info(),
             "update": self.update_offered(config["check_updates"]),
             # What the releases since this one change (Update now's What's new).

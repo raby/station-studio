@@ -2,6 +2,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 from station_server import __main__ as cli
 from station_server.window import download_name, free_path, mac_app_bundle, open_ui
 
@@ -46,11 +48,47 @@ def _mac_app(monkeypatch, tmp_path, open_window=True):
     monkeypatch.setattr(desktop, "app_executable", lambda: tmp_path / "station-server-helper")
     monkeypatch.setattr(cli, "_log_to_file", lambda home: None)
     monkeypatch.setattr(cli, "_hand_over", lambda port, url: 0)
+    monkeypatch.setattr(cli, "_offer_move", lambda port, url: False)  # in Applications
     shown, tabs = [], []
     monkeypatch.setattr(cli, "_own_mac_window", lambda url: shown.append(url) or 0)
     import station_server.window as window
     monkeypatch.setattr(window, "open_ui", lambda url, home, own=True, **kw: tabs.append((url, own)) or "tab")
     return shown, tabs
+
+
+def test_mac_app_moving_to_applications_leaves_it_to_the_moved_one(monkeypatch, tmp_path):
+    shown, tabs = _mac_app(monkeypatch, tmp_path)
+    offered = []
+    monkeypatch.setattr(cli, "_offer_move", lambda port, url: offered.append(url) or True)
+    monkeypatch.setattr(cli, "_hand_over", lambda port, url: pytest.fail("it's moving"))
+    assert cli.main(["app", "--port", "8799"]) == 0
+    assert offered == ["http://127.0.0.1:8799/"] and shown == [] and tabs == []
+    # Started at login (no window): nobody to ask.
+    offered.clear()
+    monkeypatch.setattr(cli, "_hand_over", lambda port, url: 0)
+    assert cli.main(["app", "--no-window", "--port", "8799"]) == 0
+    assert offered == []
+
+
+def test_the_move_offer_stops_a_copy_running_without_its_window(monkeypatch):
+    from station_appkit import macmove
+
+    import station_server.window as window
+    from station_server.appinfo import APP
+    got = {}
+    monkeypatch.setattr(window, "mac_app_bundle", lambda: Path("/Volumes/Station Server/Station Server.app"))
+    monkeypatch.setattr(macmove, "offer", lambda app, bundle, quit_running: got.update(
+        app=app, bundle=bundle, quit_running=quit_running) or True)
+    assert cli._offer_move(8799, "http://127.0.0.1:8799/") is True
+    assert got["app"] == APP and got["bundle"] == Path("/Volumes/Station Server/Station Server.app")
+    running, quits = [False], []
+    monkeypatch.setattr(cli, "_running", lambda port: running[0])
+    monkeypatch.setattr(cli, "_quit_server", lambda url: quits.append(url) or running.__setitem__(0, False))
+    got["quit_running"]()
+    assert quits == []
+    running[0] = True
+    got["quit_running"]()
+    assert quits == ["http://127.0.0.1:8799/"]
 
 
 def test_mac_app_is_station_servers_own_window(monkeypatch, tmp_path):

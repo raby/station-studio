@@ -23,6 +23,7 @@
   } from '$lib/desktopApp';
   import { installApp, installOffer } from '$lib/install';
   import { announceAppState, requestUpdate } from '$lib/appEvents';
+  import { isNative, tellApp } from '$lib/native';
   import StationServerSettings from '$lib/components/StationServerSettings.svelte';
   import { getExportsFolder } from '$lib/api';
   import {
@@ -35,6 +36,8 @@
   } from '$lib/appearance';
 
   export let fetchFn: typeof fetch = (...args) => fetch(...args);
+  // Inside the Mac app's own window (see $lib/native).
+  export let native: boolean = isNative();
 
   let appearance: Appearance = currentAppearance();
   let appearanceError: string | null = null;
@@ -166,11 +169,11 @@
           {/if}
         </div>
         <div class="actions">
-          {#if state.latest && state.can_update}
+          {#if state.latest && state.can_update && !state.move_first}
             <button type="button" class="btn-primary" on:click={() => requestUpdate()} data-testid="settings-update-now">
               Update now
             </button>
-          {:else if state.latest && state.release_page}
+          {:else if state.latest && state.release_page && !state.move_first}
             <a class="btn" href={state.release_page} target="_blank" rel="noopener">Download it</a>
           {/if}
           {#if state.kind}
@@ -181,12 +184,27 @@
         </div>
       </div>
 
+      {#if state.move_first}
+        <div class="move" data-testid="settings-move-first">
+          <p>
+            Station Studio is open from its disk image or Downloads, where Update now and start at login can't work.
+            {#if !native}Quit Station Studio, drag it into your Applications folder and open it from there.{/if}
+          </p>
+          {#if native}
+            <button type="button" class="btn-primary" on:click={() => tellApp('move')} data-testid="settings-move">
+              Move to Applications
+            </button>
+          {/if}
+        </div>
+      {/if}
+
       <div class="checks">
         {#if state.login !== null}
           <label>
             <input
               type="checkbox"
               checked={state.login}
+              disabled={state.move_first}
               data-testid="settings-login"
               on:change={(e) =>
                 change('login', e.currentTarget, e.currentTarget.checked ? 'Start at login turned on' : 'Start at login turned off')}
@@ -356,6 +374,23 @@
     color: var(--text);
     padding: 6px 13px;
     text-decoration: none;
+  }
+  .move {
+    align-items: center;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+  }
+  .move p {
+    margin: 0;
+  }
+  .move button {
+    white-space: nowrap;
   }
   .checks {
     display: flex;

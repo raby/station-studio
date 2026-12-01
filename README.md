@@ -78,7 +78,8 @@ From the newest **Station Studio** release on the
 
 - **Mac:** `StationStudio-<version>-mac-apple-silicon.dmg` (M-chip
   Macs) or `-mac-intel.dmg`. Open it, drag Station Studio into
-  Applications and open it from there. The first time, macOS says it
+  Applications and open it from there (opened straight from the disk
+  image, it offers to move itself there). The first time, macOS says it
   can't check the app: System Settings › Privacy & Security › **Open
   Anyway**.
 - **Windows:** `StationStudio-<version>-windows-setup.exe`. If Windows

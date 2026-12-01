@@ -27,7 +27,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-from station_appkit import App, updates
+from station_appkit import App, macmove, updates
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +124,7 @@ def mac_app(app: App, executable: str | None = None) -> Path:
     (Applications, not the disk image)."""
     exe = Path(executable or sys.executable)
     bundle = exe.parents[2] if len(exe.parents) > 2 else exe
-    if bundle.suffix != ".app" or str(bundle).startswith("/Volumes/") or "/AppTranslocation/" in str(bundle):
+    if bundle.suffix != ".app" or macmove.cannot_update_here(bundle):
         raise UpdateError(f"Move {app.name} into your Applications folder first, then update from there.")
     if not os.access(bundle.parent, os.W_OK) or not os.access(bundle, os.W_OK):
         raise UpdateError(f"{app.name} can't replace itself in {bundle.parent}. "

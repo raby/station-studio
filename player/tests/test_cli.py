@@ -377,6 +377,43 @@ def _mac_app(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "_log_to_file", lambda: None)
     monkeypatch.setattr(cli, "_outdated_instance", lambda url: False)
     monkeypatch.setattr(cli, "make_server", lambda app, port: pytest.fail("the app itself must not serve"))
+    monkeypatch.setattr(cli, "_offer_move", lambda url: False)  # in Applications
+
+
+def test_mac_app_moving_to_applications_leaves_it_to_the_moved_one(monkeypatch, tmp_path):
+    _mac_app(monkeypatch, tmp_path)
+    offered = []
+    monkeypatch.setattr(cli, "_offer_move", lambda url: offered.append(url) or True)
+    monkeypatch.setattr(cli, "_running_instance", lambda url: pytest.fail("it's moving"))
+    monkeypatch.setattr(cli, "_own_mac_window", lambda url: pytest.fail("it's moving"))
+    assert cli.main([]) == 0
+    assert offered == ["http://127.0.0.1:8765/"]
+    # Started without a window (a station-player: link): nobody to ask.
+    offered.clear()
+    monkeypatch.setattr(cli, "_running_instance", lambda url: True)
+    monkeypatch.setattr(cli, "_send_sources", lambda url, sources: None)
+    assert cli.main(["station-player://start"]) == 0
+    assert offered == []
+
+
+def test_the_move_offer_stops_a_copy_running_without_its_window(monkeypatch):
+    from station_appkit import macmove
+
+    from station_player.appinfo import APP
+    got = {}
+    monkeypatch.setattr(cli, "mac_app_bundle", lambda: Path("/Volumes/Station Player/Station Player.app"))
+    monkeypatch.setattr(macmove, "offer", lambda app, bundle, quit_running: got.update(
+        app=app, bundle=bundle, quit_running=quit_running) or True)
+    assert cli._offer_move("http://127.0.0.1:8765/") is True
+    assert got["app"] == APP and got["bundle"] == Path("/Volumes/Station Player/Station Player.app")
+    quits = []
+    monkeypatch.setattr(cli, "_quit_instance", lambda url: quits.append(url) or True)
+    monkeypatch.setattr(cli, "_running_instance", lambda url: False)
+    got["quit_running"]()
+    assert quits == []
+    monkeypatch.setattr(cli, "_running_instance", lambda url: True)
+    got["quit_running"]()
+    assert quits == ["http://127.0.0.1:8765/"]
 
 
 def test_mac_app_window_hands_files_and_stations_to_the_running_player(monkeypatch, tmp_path):

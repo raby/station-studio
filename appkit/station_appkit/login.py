@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from station_appkit import App
+from station_appkit import App, macmove
 
 
 def current_platform(platform: str | None = None) -> str:
@@ -34,7 +34,7 @@ def current_platform(platform: str | None = None) -> str:
 def not_installed(program: str) -> bool:
     """Run from the disk image (or from where macOS put a download it
     hasn't been moved out of), which is gone after the next restart."""
-    return program.startswith("/Volumes/") or "/AppTranslocation/" in program
+    return macmove.cannot_update_here(program)
 
 
 def desktop_exec(args: list[str]) -> str:

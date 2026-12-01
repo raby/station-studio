@@ -23,6 +23,7 @@ on:
       # The versions the app bundles, and the code it shares.
       - 'uv.lock'
       - 'appkit/**'
+      - 'packaging/dmg/**'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -193,16 +194,33 @@ jobs:
         if: matrix.kind == 'mac'
         run: |
           set -e
-          mkdir -p build/dmg out
-          cp -R "build/dist/Station Player.app" build/dmg/
-          ln -s /Applications build/dmg/Applications
+          mkdir -p out
+          # The app and Applications side by side, over an arrow from one to
+          # the other (packaging/dmg/settings.py; dmgbuild is in the
+          # installer group, so uv.lock pins it).
           # hdiutil sometimes finds the runner's disk busy: try again.
           for i in 1 2 3; do
-            hdiutil create -volname "Station Player" -srcfolder build/dmg -ov -format UDZO \
-              "out/StationPlayer-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg" && break
+            python -m dmgbuild -s packaging/dmg/settings.py -D app="build/dist/Station Player.app" \
+              -D background="$PWD/packaging/dmg/background.png" "Station Player" "out/StationPlayer-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg" && break
             sleep 10
           done
           test -f "out/StationPlayer-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg"
+
+      - name: open the .dmg, and Move to Applications
+        if: matrix.kind == 'mac'
+        # Pictures of it in the Finder, the question on opening it, and the
+        # move into Applications (packaging/dmg/check_dmg.sh).
+        run: |
+          bash packaging/dmg/check_dmg.sh "Station Player" STATION_PLAYER io.github.raby.StationPlayer http://127.0.0.1:8765/api/state \
+            "out/StationPlayer-${{ steps.version.outputs.version }}-mac-${{ matrix.arch }}.dmg"
+
+      - uses: actions/upload-artifact@v6
+        if: always() && matrix.kind == 'mac'
+        with:
+          name: station-player-dmg-${{ matrix.arch }}
+          path: dmg-shots/*
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: make the setup .exe
         if: matrix.kind == 'windows'
