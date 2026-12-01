@@ -49,6 +49,11 @@ class RunFailed(Exception):
     """No week was made; the message says why, for the station's page."""
 
 
+class Busy(RunFailed):
+    """The station was generating a week (by hand) already: a scheduled
+    run tries again at the next look, rather than miss its week."""
+
+
 def _week_no(file: str | None) -> int | None:
     stem = (file or "").removesuffix(".xml")
     return int(stem) if stem.isdigit() else None
@@ -143,6 +148,13 @@ class Scheduler:
                     sched.forget(db, slug)
                     return run
                 self._make(db, station, sched.get(db, slug), run)
+        except Busy as exc:
+            if due is not None:  # its time isn't dealt with: the next look runs it
+                with self._lock:
+                    self._running.pop(slug, None)
+                logger.info("Scheduled week for %s waits: %s", slug, exc)
+                return {}
+            run["status"], run["message"] = "failed", str(exc)
         except RunFailed as exc:
             run["status"], run["message"] = "failed", str(exc)
         except Exception as exc:  # recorded, never raised into the thread
@@ -193,7 +205,7 @@ class Scheduler:
             job_id = begin_generate(db, station, week=week, seed=seed,
                                     session_factory=self.session_factory, job_store=self.job_store)
         except JobStartConflict:
-            raise RunFailed("A week was being generated for this station already, so this one wasn't.")
+            raise Busy("A week was being generated for this station already, so this one wasn't.")
         except HTTPException as exc:
             raise RunFailed(str(exc.detail))
         snap = self._wait(job_id)

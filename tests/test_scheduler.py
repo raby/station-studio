@@ -375,9 +375,19 @@ def test_a_week_being_generated_by_hand_already(world, monkeypatch):
     def busy(**kwargs):
         raise JobStartConflict("job-1")
 
+    start = scheduler.job_store.start
     monkeypatch.setattr(scheduler.job_store, "start", busy)
-    run = scheduler.run("ts")
+    run = scheduler.run("ts")  # by hand: said
     assert run["message"] == "A week was being generated for this station already, so this one wasn't."
+    # Its time come: it waits for the next look, rather than miss its week.
+    with Session() as db:
+        sched.save(db, "ts", sched.Schedule(on=True, day=6, time="19:00"), clock())
+    clock.at = datetime(2026, 12, 6, 19, 0, 20).astimezone()
+    assert scheduler.run_due() == [{}]
+    assert scheduler.running("ts") is None
+    monkeypatch.setattr(scheduler.job_store, "start", start)  # the hand-made week done
+    [run] = scheduler.run_due()
+    assert run["status"] == "ok" and run["week"] == 1
 
 
 @pytest.mark.parametrize("snap, says", [
