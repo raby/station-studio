@@ -3,6 +3,7 @@
 notification (api/scheduler.py), through station_appkit.ntfy."""
 from __future__ import annotations
 
+import io
 import json
 import socket
 import urllib.error
@@ -195,11 +196,11 @@ def test_a_phone_that_cant_be_told_is_a_problem_but_the_week_stays(world, phone)
     assert run["status"] == "problem" and run["week"] == 1 and run["exported"] and run["notified"] is None
     assert run["problems"] == ["Your phone wasn't told: set up phone notifications in Settings › Phone first."]
     set_topic(Session)
-    phone.fail = urllib.error.HTTPError(TOPIC, 429, "Too Many Requests", Message(), None)
-    run = scheduler.run("ts")
+    with urllib.error.HTTPError(TOPIC, 429, "Too Many Requests", Message(), io.BytesIO(b"")) as phone.fail:
+        run = scheduler.run("ts")
     assert run["status"] == "problem" and run["week"] == 2 and run["notified"] is None
-    assert run["problems"] == ["Your phone wasn't told: ntfy.sh says too many notifications were sent: "
-                               "it takes them again later."]
+    assert run["problems"] == ["Your phone wasn't told: ntfy.sh is turning notifications away, as too many "
+                               "were sent: try again later."]
     with Session() as db:
         assert sched.runs(db, "ts")[0]["problems"] == run["problems"]
 
@@ -225,12 +226,31 @@ def test_a_failed_week_that_cant_tell_the_phone_stays_failed(world, phone):  # n
      "Week 4 was there already and exported."),
     ({"week": 4, "made": True, "status": "ok", "late": True}, "Rebirth: week 4",
      "Week 4 made.\nIt ran late: Studio wasn't running at its time, or the computer was asleep."),
-    ({"week": 4, "made": True, "status": "problem", "problems": ["x" * 5000]}, "Rebirth: week 4", None),
 ])
 def test_week_notification_words(run, title, message):
     got_title, got_message, *_ = week_notify.week_notification(Station(name="Rebirth", slug="r"), run)
-    assert got_title == title
-    if message is not None:
-        assert got_message == message
-    else:
-        assert len(got_message) == week_notify.MESSAGE_MAX and got_message.endswith("…")
+    assert (got_title, got_message) == (title, message)
+
+
+def test_a_scheduled_run_keeps_holding_the_schedules_while_it_delivers(world, phone, monkeypatch):  # noqa: F811
+    """Station Server, the mail server and ntfy can each take a while: the
+    lease is renewed before each, so another Studio on this database
+    doesn't take the schedules over mid-run and make the week again."""
+    Session, scheduler, clock, tmp = world
+    set_topic(Session)
+    link(Session)
+    with Session() as db:
+        week_email.save(db, week_email.clean({"to": "rob@example.com", "host": "smtp.example.com"},
+                                             week_email.load(db)))
+    schedule(Session, clock, send=True, email=True)
+    steps: list[str] = []
+    real_hold = sched.hold
+    monkeypatch.setattr(sched, "hold", lambda db, me, now: steps.append("hold") or real_hold(db, me, now))
+    monkeypatch.setattr(stationserver, "send_week", lambda db, pid, body=None: steps.append("send") or {"tracks": 1})
+    monkeypatch.setattr(week_email, "send", lambda *a, **k: steps.append("email"))
+    monkeypatch.setattr(ntfy, "urlopen", lambda req, timeout=None: steps.append("notify") or phone)
+    scheduler.run("ts", due=clock())
+    assert steps == ["hold", "send", "hold", "email", "hold", "notify"]
+    steps.clear()
+    scheduler.run("ts")  # by hand: this Studio isn't running the schedules for it
+    assert steps == ["send", "email", "notify"]

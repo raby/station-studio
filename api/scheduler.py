@@ -189,6 +189,7 @@ class Scheduler:
             station = db.query(Station).filter(Station.slug == slug).first()
             if station is not None:
                 if schedule is not None and schedule.notify:
+                    self._keep_holding(run)
                     self._notify(db, station, run)
                 sched.record(db, slug, run, due)
         level = logging.INFO if run["status"] in ("ok", "skipped") else logging.WARNING
@@ -269,6 +270,7 @@ class Scheduler:
         target = stationserver.target(db, slug)
         if schedule.send or target["auto"]:
             self._say(slug, f"Sending week {week} to Station Server")
+            self._keep_holding(run)
             if not target["station"]:
                 run["problems"].append("It wasn't sent to Station Server: choose which station there this one feeds, "
                                        "on this page.")
@@ -280,6 +282,7 @@ class Scheduler:
                 except stationserver.LinkError as exc:
                     run["problems"].append(f"It wasn't sent to Station Server: {exc}")
         if schedule.email:
+            self._keep_holding(run)
             self._email(db, station, run, path)
         if run["problems"]:
             run["status"] = "problem"
@@ -301,6 +304,16 @@ class Scheduler:
             run["emailed"] = settings.to
         except Exception as exc:  # the mail server's, or the network's, in words
             run["problems"].append(f"It wasn't emailed: {mail.explain(exc, settings.server())}")
+
+    def _keep_holding(self, run: dict) -> None:
+        """Before each step that waits on another computer (Station Server,
+        the mail server, ntfy: up to half a minute each), say this Studio
+        is still running the schedules, as _wait does while the week is
+        made, so the job isn't taken over mid-run and the week made twice."""
+        if run.get("by") != "schedule":  # by hand: not running the schedules
+            return
+        with self.session_factory() as db:
+            sched.hold(db, self.me, self.clock())
 
     def _notify(self, db: Session, station: Station, run: dict) -> None:
         """Tell the phone how the run went (engine/week_notify.py), however

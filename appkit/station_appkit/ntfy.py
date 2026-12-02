@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 import socket
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,6 +23,9 @@ import urllib.request
 from station_appkit.updates import urlopen
 
 TIMEOUT = 20
+# ntfy takes 4,096 bytes of message (more is refused, or made an
+# attachment): a longer one is cut, in bytes, as names may not be ASCII.
+MESSAGE_BYTES = 4000
 _TOPIC = re.compile(r"^https?://[^/\s]+/[\w-]{1,64}$")
 
 
@@ -39,7 +43,7 @@ def send(topic_url: str, title: str, message: str, *, priority: int = 3, tags=()
     it). Raises what urllib raised (see explain)."""
     opener = opener or urlopen
     parts = urllib.parse.urlsplit(topic_url)
-    body = json.dumps({"topic": parts.path.strip("/"), "title": " ".join(title.split()), "message": message,
+    body = json.dumps({"topic": parts.path.strip("/"), "title": " ".join(title.split()), "message": fit(message),
                        "priority": priority, "tags": list(tags)}).encode("utf-8")
     req = urllib.request.Request(f"{parts.scheme}://{parts.netloc}/", data=body, method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": agent})
@@ -47,28 +51,35 @@ def send(topic_url: str, title: str, message: str, *, priority: int = 3, tags=()
         resp.read()
 
 
+def fit(message: str, limit: int = MESSAGE_BYTES) -> str:
+    """`message`, cut to `limit` bytes of UTF-8 (with …) if it's longer."""
+    data = message.encode("utf-8")
+    if len(data) <= limit:
+        return message
+    return data[:limit - 3].decode("utf-8", "ignore").rstrip() + "…"  # … is 3 bytes
+
+
 def explain(exc: BaseException, topic_url: str = "") -> str:
     """What went wrong notifying, in words for the page."""
-    words = _explain(exc, topic_url)
-    # a host name stays as written (ntfy.sh); the stand-in starts a sentence
-    return "The" + words[3:] if words.startswith("the notification server") else words
-
-
-def _explain(exc: BaseException, topic_url: str) -> str:
-    where = urllib.parse.urlsplit(topic_url).netloc or "the notification server"
+    host = urllib.parse.urlsplit(topic_url).netloc
+    where = host or "the notification server"  # in a sentence
+    Where = host or "The notification server"  # starting one; a host stays as written (ntfy.sh)
     if isinstance(exc, urllib.error.HTTPError):
         if exc.code == 429:
-            return f"{where} says too many notifications were sent: it takes them again later."
+            return f"{Where} is turning notifications away, as too many were sent: try again later."
         if exc.code in (401, 403):
-            return f"{where} wouldn't take it: that topic needs a login."
-        return f"{where} wouldn't take it ({exc.code} {exc.reason})."
+            return f"{Where} wouldn't take it: that topic needs a login."
+        return f"{Where} wouldn't take it ({exc.code} {exc.reason})."
     reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
     if isinstance(reason, socket.gaierror):
         return f"There's no server called {where}: check the topic's link, and that this computer is online."
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        why = getattr(reason, "verify_message", None) or getattr(reason, "reason", None) or reason
+        return f"{Where}'s security certificate couldn't be checked ({why})."
     if isinstance(reason, (TimeoutError, socket.timeout)):
-        return f"{where} didn't answer: check that this computer is online."
+        return f"{Where} didn't answer: check that this computer is online."
     if isinstance(reason, ConnectionRefusedError):
-        return f"{where} refused the connection: check the topic's link."
+        return f"{Where} refused the connection: check the topic's link."
     if isinstance(reason, OSError):
         return f"Couldn't reach {where}: {reason.strerror or reason}"
     return str(reason) or type(exc).__name__

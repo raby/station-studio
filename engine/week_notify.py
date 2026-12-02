@@ -22,8 +22,6 @@ from station_appkit import ntfy
 from engine.models import Config, Station
 
 CONFIG_KEY = "phone"
-# ntfy takes 4,096 bytes of message: a run's problems fit well within it.
-MESSAGE_MAX = 3000
 
 
 def load(db: Session) -> str:
@@ -91,9 +89,7 @@ def week_notification(station: Station, run: dict) -> tuple[str, str, int, list[
     if problems:
         lines.append("")
         lines.extend(f"• {p}" for p in problems)
-    message = "\n".join(lines)
-    if len(message) > MESSAGE_MAX:
-        message = message[:MESSAGE_MAX - 1].rstrip() + "…"
+    message = "\n".join(lines)  # (ntfy.send cuts one too long for ntfy)
     if failed:
         return title, message, 4, ["x"]
     if problems:

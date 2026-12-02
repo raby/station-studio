@@ -60,13 +60,19 @@ describe('Settings › Phone', () => {
     const ok = studio({ kept });
     const first = render(Phone, { props: { fetchFn: ok.fetchFn } });
     await waitFor(() => expect((first.getByTestId('phone-topic') as HTMLInputElement).value).toBe(kept));
-    await fireEvent.click(first.getByTestId('phone-test'));
+    const send = first.getByTestId('phone-test') as HTMLButtonElement;
+    await fireEvent.input(first.getByTestId('phone-topic'), { target: { value: `${kept}-new` } });
+    expect(send.disabled).toBe(true); // it'd test the saved one: save first
+    expect(send.title).toBe('Save first, then send a test');
+    await fireEvent.input(first.getByTestId('phone-topic'), { target: { value: kept } });
+    expect(send.disabled).toBe(false);
+    await fireEvent.click(send);
     expect(await first.findByTestId('phone-note')).toHaveTextContent('Sent a test: check it arrived on your phone.');
     cleanup();
-    const bad = studio({ kept, test: json({ detail: 'ntfy.sh says too many notifications were sent' }, 400) });
+    const bad = studio({ kept, test: json({ detail: 'ntfy.sh is turning notifications away, as too many were sent: try again later.' }, 400) });
     const { findByTestId } = render(Phone, { props: { fetchFn: bad.fetchFn } });
     await fireEvent.click(await findByTestId('phone-test'));
-    expect(await findByTestId('phone-error')).toHaveTextContent('too many notifications');
+    expect(await findByTestId('phone-error')).toHaveTextContent('too many were sent');
   });
 
   it('turns off when emptied', async () => {

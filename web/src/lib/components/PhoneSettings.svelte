@@ -90,7 +90,14 @@
           {saving ? 'Saving…' : 'Save'}
         </button>
         {#if kept}
-          <button type="button" on:click={test} disabled={testing || saving} data-testid="phone-test">
+          <!-- the saved topic's tested: save a changed one first -->
+          <button
+            type="button"
+            on:click={test}
+            disabled={testing || saving || topic !== kept}
+            title={topic !== kept ? 'Save first, then send a test' : undefined}
+            data-testid="phone-test"
+          >
             {testing ? 'Sending…' : 'Send a test'}
           </button>
         {/if}
