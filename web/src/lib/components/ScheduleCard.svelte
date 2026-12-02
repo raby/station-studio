@@ -2,7 +2,8 @@
   /**
    * The station's page › Every week, by itself: a day and time each week
    * when Studio generates the station's next week, exports it (and, if
-   * chosen, sends it to Station Server), and the runs so far with any
+   * chosen, sends it to Station Server, emails it and tells the phone how
+   * it went), and the runs so far with any
    * problem (api/routers/schedule.py, engine/schedule.py). Changes save
    * as they're made.
    */
@@ -10,6 +11,7 @@
   import {
     errorText,
     getEmailAccount,
+    getPhoneSetting,
     getSchedule,
     getStationServerSettings,
     runScheduleNow,
@@ -35,6 +37,7 @@
   let target: StationServerTarget = { station: '', auto: false };
   let app: AppState | null = null;
   let email: EmailAccount | null = null;
+  let phone = '';
   let busy = false;
   let error: string | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -42,15 +45,17 @@
 
   onMount(async () => {
     try {
-      const [got, settings, state, account] = await Promise.all([
+      const [got, settings, state, account, topic] = await Promise.all([
         getSchedule(slug, fetchFn),
         getStationServerSettings(fetchFn).catch(() => null),
         getAppState(fetchFn),
         getEmailAccount(fetchFn).catch(() => null),
+        getPhoneSetting(fetchFn).catch(() => null),
       ]);
       target = settings?.stations?.[slug] ?? { station: '', auto: false };
       app = state;
       email = account;
+      phone = topic?.ntfy ?? '';
       show(got);
     } catch (e) {
       error = errorText(e);
@@ -201,6 +206,22 @@
           Email it to {email.to}
         {:else}
           Email it <span class="muted">(set up <a href="/settings#email-heading">Settings › Email</a> first)</span>
+        {/if}
+      </label>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={s.notify}
+          disabled={!phone && !s.notify}
+          data-testid="sched-notify"
+          on:change={(e) => change({ notify: e.currentTarget.checked })}
+        />
+        {#if phone}
+          Tell my phone how it went
+        {:else}
+          Tell my phone how it went <span class="muted"
+            >(set up <a href="/settings#phone-heading">Settings › Phone</a> first)</span
+          >
         {/if}
       </label>
     </div>

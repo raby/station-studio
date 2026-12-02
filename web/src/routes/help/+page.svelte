@@ -74,6 +74,7 @@
         ['It makes the week after the newest one here, or, for a station that sends to Station Server, the week after the one on air there. A week that’s there already isn’t made again, so nothing you’ve edited is replaced: it’s exported and sent as it is.'],
         ['Station Studio has to be running at that time: in the app, turn on ', { b: 'Start Station Studio in the background when I log in' }, ' in Settings. If the computer was asleep or off, it runs as soon as Station Studio next starts, and says so.'],
         ['It can also email you each week, with its playlist attached and a short summary of it: set up your email account once in ', { b: 'Settings › Email' }, ' (for Gmail or iCloud, an app password), then tick ', { b: 'Email it' }, '. ', { b: 'Send a test' }, ' checks it reaches you.'],
+        ['And it can tell your phone how each week went, made and sent or what went wrong, through the free ntfy app, as Station Server’s alerts do: put your ntfy topic in ', { b: 'Settings › Phone' }, ' (', { b: 'Make up a topic name' }, ' makes one nobody would guess), subscribe to it in the app, then tick ', { b: 'Tell my phone how it went' }, '.'],
         ['Each run is listed on the station’s page, with anything that went wrong. ', { b: 'Run it now' }, ' makes the next week straight away.'],
       ],
     },

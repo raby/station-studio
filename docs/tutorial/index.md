@@ -221,8 +221,9 @@ loop (2,196 slots/week, Mon-Sun, mixed strategies).
     **Every week, by itself** on the station's page: pick a day and
     time (Sunday at 19:00, say) and Studio makes the next week then,
     exports it, and (for a station linked to Station Server) can send
-    it there. Studio has to be running at that time; a time it misses
-    runs when it next starts.
+    it there. It can email you the week, and tell your phone how it
+    went (Settings › Email, Settings › Phone). Studio has to be running
+    at that time; a time it misses runs when it next starts.
 
 ## 6. Regenerate + version-pick (~30 sec)
 

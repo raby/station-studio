@@ -395,3 +395,16 @@ def test_an_alert_email_that_cant_go_says_why(monkeypatch):
                  smtp_password="usual-password")
     [error] = alerts.send(cfg, "Rebirth Classics is off air", "Since 03:12")
     assert error.startswith("Email: The mail server didn't accept the user name and password. For Gmail or iCloud")
+
+
+def test_a_phone_alert_that_cant_go_says_why(monkeypatch):
+    import socket
+    import urllib.error
+
+    def offline(req, timeout=None):
+        raise urllib.error.URLError(socket.gaierror(-3, "Temporary failure in name resolution"))
+
+    monkeypatch.setattr(alerts, "urlopen", offline)
+    [error] = alerts.send(Alerts(ntfy="https://ntfy.sh/rebirth-x1"), "Rebirth Classics is off air", "Since 03:12")
+    assert error == ("Phone notification: There's no server called ntfy.sh: check the topic's link, "
+                     "and that this computer is online.")

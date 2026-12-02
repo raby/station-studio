@@ -18,6 +18,7 @@ import uuid
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+from station_appkit import ntfy
 from station_player.logos import is_name as is_logo_name
 
 from station_server.schedule import Show, WeekStart
@@ -323,8 +324,8 @@ def clean_alerts(data: dict, existing: Alerts | None = None) -> Alerts:
     a.live_on = bool(a.live_on)
     if a.smtp_security not in SMTP_SECURITY:
         a.smtp_security = "starttls"
-    if a.ntfy and not re.match(r"^https?://[^/\s]+/[\w-]{1,64}$", a.ntfy):
-        raise ValueError("The phone notification topic is a link like https://ntfy.sh/your-topic-name")
+    if a.ntfy:
+        a.ntfy = ntfy.check(a.ntfy)
     if a.email_to and not a.smtp_host:
         raise ValueError("To send emails, enter the mail server too")
     for addr in (a.email_to, a.email_from):

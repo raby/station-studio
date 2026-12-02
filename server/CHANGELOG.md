@@ -14,6 +14,10 @@ CONTRIBUTING, "Releasing").
   name and password not accepted, the server's name or port wrong, …),
   in Settings › Alerts' Send a test too. Sent with the same code as
   Station Studio's emailed weeks.
+- A phone notification that can't be sent says why in plain words too
+  (no server by that name, too many sent, the topic needing a login, …).
+  Sent with the same code as Station Studio's scheduled weeks' phone
+  notifications.
 
 ## [0.28.0] - 2026-12-01
 

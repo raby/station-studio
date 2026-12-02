@@ -8,7 +8,7 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-const OFF: WeekSchedule = { on: false, day: 6, time: '19:00', week: 'next', send: false, email: false };
+const OFF: WeekSchedule = { on: false, day: 6, time: '19:00', week: 'next', send: false, email: false, notify: false };
 
 function view(over: Partial<ScheduleView> = {}): ScheduleView {
   return {
@@ -28,7 +28,7 @@ function run(over: Partial<ScheduleRun> = {}): ScheduleRun {
 /** Studio, as far as the card asks it: `answers` are the schedule's
  *  states, one per GET after the first; PUTs echo the change. */
 function studio(opts: { first?: ScheduleView; later?: ScheduleView[]; target?: { station: string; auto: boolean } | null;
-  app?: unknown; putFails?: boolean; email?: string } = {}) {
+  app?: unknown; putFails?: boolean; email?: string; phone?: string } = {}) {
   let current = opts.first ?? view();
   const later = [...(opts.later ?? [])];
   const calls: [string, RequestInit | undefined][] = [];
@@ -56,6 +56,7 @@ function studio(opts: { first?: ScheduleView; later?: ScheduleView[]; target?: {
       return json({ to: opts.email ?? '', sender: '', host: opts.email ? 'smtp.gmail.com' : '', port: 587,
         security: 'starttls', user: '', has_password: !!opts.email, ready: !!opts.email });
     }
+    if (url === '/api/phone') return json({ ntfy: opts.phone ?? '' });
     return json({ detail: 'not found' }, 404);
   });
   return { fetchFn: fetchFn as unknown as typeof fetch, calls };
@@ -165,7 +166,7 @@ describe('Every week, by itself', () => {
     const first = render(Card, { props: { slug: 'rb', fetchFn } });
     const off = (await first.findByTestId('sched-email')) as HTMLInputElement;
     expect(off.disabled).toBe(true);
-    expect(first.getByText(/set up/)).toHaveTextContent('Settings › Email');
+    expect(off.closest('label')).toHaveTextContent('(set up Settings › Email first)');
     cleanup();
     const ready = studio({ email: 'rob@example.com' });
     const { findByTestId, getByText } = render(Card, { props: { slug: 'rb', fetchFn: ready.fetchFn } });
@@ -175,6 +176,32 @@ describe('Every week, by itself', () => {
     await fireEvent.click(box);
     const put = ready.calls.filter(([, i]) => i?.method === 'PUT').map(([, i]) => JSON.parse(String(i?.body)));
     expect(put.at(-1)).toEqual({ ...OFF, email: true });
+  });
+
+  it('tells the phone how each week went once the phone is set up', async () => {
+    const { fetchFn } = studio();
+    const first = render(Card, { props: { slug: 'rb', fetchFn } });
+    const off = (await first.findByTestId('sched-notify')) as HTMLInputElement;
+    expect(off.disabled).toBe(true);
+    expect(off.closest('label')).toHaveTextContent('Tell my phone how it went (set up Settings › Phone first)');
+    expect(off.closest('label')?.querySelector('a')?.getAttribute('href')).toBe('/settings#phone-heading');
+    cleanup();
+    const ready = studio({ phone: 'https://ntfy.sh/station-k7m2q' });
+    const { findByTestId } = render(Card, { props: { slug: 'rb', fetchFn: ready.fetchFn } });
+    const box = (await findByTestId('sched-notify')) as HTMLInputElement;
+    await waitFor(() => expect(box.disabled).toBe(false));
+    expect(box.closest('label')).toHaveTextContent(/^\s*Tell my phone how it went\s*$/);
+    await fireEvent.click(box);
+    const put = ready.calls.filter(([, i]) => i?.method === 'PUT').map(([, i]) => JSON.parse(String(i?.body)));
+    expect(put.at(-1)).toEqual({ ...OFF, notify: true });
+  });
+
+  it('lets Tell my phone be unticked when the phone is no longer set up', async () => {
+    const { fetchFn } = studio({ first: view({ schedule: { ...OFF, notify: true } }) });
+    const { findByTestId } = render(Card, { props: { slug: 'rb', fetchFn } });
+    const box = (await findByTestId('sched-notify')) as HTMLInputElement;
+    await waitFor(() => expect(box.checked).toBe(true));
+    expect(box.disabled).toBe(false);
   });
 
   it("says why a change didn't take", async () => {

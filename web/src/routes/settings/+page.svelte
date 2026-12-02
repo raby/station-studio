@@ -26,6 +26,7 @@
   import { isNative, tellApp } from '$lib/native';
   import StationServerSettings from '$lib/components/StationServerSettings.svelte';
   import EmailSettings from '$lib/components/EmailSettings.svelte';
+  import PhoneSettings from '$lib/components/PhoneSettings.svelte';
   import { getExportsFolder } from '$lib/api';
   import {
     APPEARANCES,
@@ -309,6 +310,7 @@
 
   <StationServerSettings {fetchFn} />
   <EmailSettings {fetchFn} />
+  <PhoneSettings {fetchFn} />
 </main>
 
 <style>
