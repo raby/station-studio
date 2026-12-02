@@ -6,6 +6,10 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-02
+
+Scheduled weeks can now email you the week, and tell your phone how it went.
+
 ### Added
 
 - Every week, by itself can email you each week it makes: the week's

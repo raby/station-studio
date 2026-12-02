@@ -1691,7 +1691,7 @@ wheels = [
 
 [[package]]
 name = "station-appkit"
-version = "1.5.0"
+version = "1.6.0"
 source = { editable = "appkit" }
 
 [package.dev-dependencies]
@@ -1749,7 +1749,7 @@ installer = [
 
 [[package]]
 name = "station-server"
-version = "0.28.0"
+version = "0.29.0"
 source = { editable = "server" }
 dependencies = [
     { name = "station-appkit" },
@@ -1790,7 +1790,7 @@ installer = [
 
 [[package]]
 name = "station-studio"
-version = "1.29.0"
+version = "1.30.0"
 source = { virtual = "." }
 default-groups = ["dev", "docs"]
 dependencies = [
