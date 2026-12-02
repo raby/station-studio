@@ -59,7 +59,8 @@ def send(topic: str, title: str, message: str, *, priority: int = 3, tags=()) ->
 
 def week_notification(station: Station, run: dict) -> tuple[str, str, int, list[str]]:
     """The title, message, priority and tags (ntfy's emoji) for a run:
-    a quiet one when it went well, a louder one when it didn't."""
+    ntfy's default priority when it went well, high when it didn't, so
+    it stands out (as Station Server's alerts are)."""
     week = run.get("week")
     failed = run.get("status") == "failed"
     if not week:

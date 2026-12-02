@@ -63,6 +63,7 @@ def test_a_long_message_is_cut_in_bytes():
     cut = ntfy.fit("é" * 3000)  # 6,000 bytes, though only 3,000 characters
     assert cut.endswith("…") and len(cut.encode("utf-8")) <= ntfy.MESSAGE_BYTES
     assert ntfy.fit("a€€", limit=6) == "a…"  # 7 bytes; never half a character
+    assert ntfy.fit("Can't write /x/\udcff.xml") == "Can't write /x/?.xml"  # a file name's odd byte
 
     seen = {}
 
@@ -114,5 +115,7 @@ def test_explain_without_a_topic():
     exc = _http(500, "Oops")
     with exc:
         assert ntfy.explain(exc) == "The notification server wouldn't take it (500 Oops)."
+    with _http(502, "") as exc:
+        assert ntfy.explain(exc, "https://ntfy.sh/t") == "ntfy.sh wouldn't take it (502)."
     assert ntfy.explain(urllib.error.URLError(TimeoutError())) == "The notification server didn't answer: " \
         "check that this computer is online."

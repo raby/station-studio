@@ -52,10 +52,12 @@ def send(topic_url: str, title: str, message: str, *, priority: int = 3, tags=()
 
 
 def fit(message: str, limit: int = MESSAGE_BYTES) -> str:
-    """`message`, cut to `limit` bytes of UTF-8 (with …) if it's longer."""
-    data = message.encode("utf-8")
+    """`message`, cut to `limit` bytes of UTF-8 (with …) if it's longer.
+    A character UTF-8 can't hold (half of a pair, as a file name's odd
+    byte can turn up in an error) becomes ?, rather than stop it going."""
+    data = message.encode("utf-8", "replace")
     if len(data) <= limit:
-        return message
+        return data.decode("utf-8")
     return data[:limit - 3].decode("utf-8", "ignore").rstrip() + "…"  # … is 3 bytes
 
 
@@ -69,7 +71,7 @@ def explain(exc: BaseException, topic_url: str = "") -> str:
             return f"{Where} is turning notifications away, as too many were sent: try again later."
         if exc.code in (401, 403):
             return f"{Where} wouldn't take it: that topic needs a login."
-        return f"{Where} wouldn't take it ({exc.code} {exc.reason})."
+        return f"{Where} wouldn't take it ({' '.join(str(p) for p in (exc.code, exc.reason) if p)})."
     reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
     if isinstance(reason, socket.gaierror):
         return f"There's no server called {where}: check the topic's link, and that this computer is online."
