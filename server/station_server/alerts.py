@@ -17,15 +17,12 @@ check of the stream is still worth having.
 """
 from __future__ import annotations
 
-import json
 import logging
 import threading
 import time
-import urllib.parse
-import urllib.request
 from datetime import datetime
 
-from station_appkit import mail
+from station_appkit import mail, ntfy
 
 from station_server import __version__
 from station_server.config import Alerts
@@ -69,7 +66,7 @@ def send(cfg: Alerts, title: str, message: str) -> list[str]:
         try:
             send_ntfy(cfg.ntfy, title, message)
         except Exception as exc:
-            errors.append(f"Phone notification: {getattr(exc, 'reason', None) or exc}")
+            errors.append(f"Phone notification: {ntfy.explain(exc, cfg.ntfy)}")
     if cfg.email_to:
         try:
             send_email(cfg, title, message)
@@ -80,15 +77,11 @@ def send(cfg: Alerts, title: str, message: str) -> list[str]:
     return errors
 
 
-def send_ntfy(topic_url: str, title: str, message: str, opener=urlopen) -> None:
-    parts = urllib.parse.urlsplit(topic_url)
-    body = json.dumps({"topic": parts.path.strip("/"), "title": title, "message": message,
-                       "priority": 4, "tags": ["radio"]}).encode("utf-8")
-    req = urllib.request.Request(f"{parts.scheme}://{parts.netloc}/", data=body, method="POST",
-                                 headers={"Content-Type": "application/json",
-                                          "User-Agent": f"station-server/{__version__}"})
-    with opener(req, timeout=_TIMEOUT) as resp:
-        resp.read()
+def send_ntfy(topic_url: str, title: str, message: str, opener=None) -> None:
+    """Through ntfy (station_appkit.ntfy, as Station Studio's scheduled
+    weeks notify)."""
+    ntfy.send(topic_url, title, message, priority=4, tags=["radio"], agent=f"station-server/{__version__}",
+              opener=opener or urlopen, timeout=_TIMEOUT)
 
 
 def mail_server(cfg: Alerts) -> mail.MailServer:

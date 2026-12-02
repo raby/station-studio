@@ -322,7 +322,8 @@ def page(world):
 def test_the_page_sees_and_changes_the_schedule(page):
     client, (Session, scheduler, clock, tmp) = page
     got = client.get("/api/stations/ts/schedule").json()
-    assert got["schedule"] == {"on": False, "day": 6, "time": "19:00", "week": "next", "send": False, "email": False}
+    assert got["schedule"] == {"on": False, "day": 6, "time": "19:00", "week": "next", "send": False, "email": False,
+                               "notify": False}
     assert got["next_at"] is None and got["running"] is None and got["runs"] == []
     assert got["clock"] == {"now": "2026-12-02T12:00+00:00", "zone": "GMT"}
     got = client.put("/api/stations/ts/schedule", json={"on": True, "day": 0, "time": "07:30"}).json()

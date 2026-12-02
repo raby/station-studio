@@ -23,6 +23,7 @@ export function runText(run: ScheduleRun): string {
   if (run.exported) parts.push('exported');
   if (run.sent) parts.push('sent to Station Server');
   if (run.emailed) parts.push(`emailed to ${run.emailed}`);
+  if (run.notified) parts.push('your phone notified');
   const said = parts.length > 2 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join(' and ');
   return `${said}.`;
 }

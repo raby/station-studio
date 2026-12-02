@@ -2148,6 +2148,8 @@ export interface WeekSchedule {
   send: boolean;
   /** And email it, through Settings › Email. */
   email: boolean;
+  /** And tell the phone how it went, through Settings › Phone. */
+  notify: boolean;
 }
 
 /** One run of a schedule, newest first on the page. */
@@ -2174,6 +2176,8 @@ export interface ScheduleRun {
   sent: StationServerSent | null;
   /** Who it was emailed to; null when it wasn't. */
   emailed?: string | null;
+  /** The ntfy topic the phone was told through; null when it wasn't. */
+  notified?: string | null;
   problems: string[];
   /** When it finished (ISO). */
   finished?: string;
@@ -2240,3 +2244,24 @@ export const saveEmailAccount = (account: EmailAccountIn, fetch_ = fetch): Promi
 
 export const sendTestEmail = (fetch_ = fetch): Promise<{ sent: string }> =>
   fetch_('/api/email/test', { method: 'POST' }).then((r) => json<{ sent: string }>(r));
+
+// ---- Settings › Phone (api/routers/phone_settings.py) -------------------------------
+
+/** The ntfy topic scheduled weeks tell the phone through; "" when there
+ *  isn't one. */
+export interface PhoneSetting {
+  ntfy: string;
+}
+
+export const getPhoneSetting = (fetch_ = fetch): Promise<PhoneSetting> =>
+  fetch_('/api/phone').then((r) => json<PhoneSetting>(r));
+
+export const savePhoneSetting = (setting: PhoneSetting, fetch_ = fetch): Promise<PhoneSetting> =>
+  fetch_('/api/phone', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(setting),
+  }).then((r) => json<PhoneSetting>(r));
+
+export const sendTestNotification = (fetch_ = fetch): Promise<{ sent: string }> =>
+  fetch_('/api/phone/test', { method: 'POST' }).then((r) => json<{ sent: string }>(r));

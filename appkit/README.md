@@ -27,6 +27,9 @@ Player and Station Server share as desktop apps, so each is written once:
 - **Email** (`station_appkit.mail`): sending through the person's own
   email account (its SMTP server), with what went wrong in plain words:
   Station Server's alerts and Station Studio's emailed weeks.
+- **Phone notifications** (`station_appkit.ntfy`): through ntfy, to a
+  topic the person's phone subscribes to, with what went wrong in plain
+  words: Station Server's alerts and Station Studio's scheduled weeks.
 - **The log file** (`station_appkit.applog`): beside the app's data, kept
   to a few megabytes.
 
