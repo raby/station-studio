@@ -69,18 +69,25 @@ def check(host: str, port, security: str, to: str, sender: str = "") -> int:
     return number
 
 
+def _sendable(text: str) -> str:
+    """`text`, with any character UTF-8 can't hold (half of a surrogate
+    pair, as a file name's odd byte can turn up in an error or a path)
+    as ?, which would otherwise stop the email going at all."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
 def send(server: MailServer, *, to: str, subject: str, body: str, sender: str = "",
          attachments: tuple[Attachment, ...] | list[Attachment] = (), smtp=None,
          timeout: float = TIMEOUT) -> None:
     """Send one email. Raises what smtplib or the network raised (see
     explain). `smtp` stands in for the connection in tests."""
     msg = EmailMessage()
-    msg["Subject"] = " ".join(subject.split())  # one line: a header can't hold a line break
+    msg["Subject"] = " ".join(_sendable(subject).split())  # one line: a header can't hold a line break
     # From: as given, or the account's user name when it's an address
     # (as it usually is), or else the address it goes to.
     msg["From"] = sender or (server.user if is_address(server.user) else to)
     msg["To"] = to
-    msg.set_content(body)
+    msg.set_content(_sendable(body))
     for a in attachments:
         main, _, sub = a.mime.partition("/")
         msg.add_attachment(a.data, maintype=main or "application", subtype=sub or "octet-stream",

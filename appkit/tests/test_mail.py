@@ -125,6 +125,17 @@ def test_the_subject_is_one_line():
     assert smtp.sent[0]["Subject"] == "Rebirth Radio: week 13"
 
 
+def test_odd_characters_dont_stop_it_going():
+    # A file name's odd byte, decoded as half a surrogate pair, turning up
+    # in the summary (an export path, a problem): UTF-8 can't hold it.
+    smtp = Smtp()
+    mail.send(SERVER, to="a@b.c", subject="Week 13 \udcff", body="Exported to /x/\udcff.xml", smtp=smtp)
+    msg = smtp.sent[0]
+    assert msg["Subject"] == "Week 13 ?"
+    assert msg.get_content().strip() == "Exported to /x/?.xml"
+    msg.as_bytes()  # and it can be sent as bytes
+
+
 def test_a_failure_while_sending_is_raised_for_explain():
     with pytest.raises(smtplib.SMTPAuthenticationError):
         mail.send(SERVER, to="a@b.c", subject="s", body="b", smtp=Smtp(fail=smtplib.SMTPAuthenticationError(535, b"")))
