@@ -8,6 +8,10 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-02
+
+An alert that can't be sent, by email or to your phone, now says why in plain words.
+
 ### Changed
 
 - An alert email that can't be sent says why in plain words (the user
