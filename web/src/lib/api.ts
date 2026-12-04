@@ -2265,3 +2265,58 @@ export const savePhoneSetting = (setting: PhoneSetting, fetch_ = fetch): Promise
 
 export const sendTestNotification = (fetch_ = fetch): Promise<{ sent: string }> =>
   fetch_('/api/phone/test', { method: 'POST' }).then((r) => json<{ sent: string }>(r));
+
+// ---- Settings › Backup (api/routers/backup.py, station_studio/backup.py) ------------
+
+/** Where a backup downloads from: a link (`download`), so the Mac app
+ *  saves it to Downloads as it does an exported week. */
+export const BACKUP_URL = '/api/backup';
+
+/** What's in a backup. */
+export interface BackupAbout {
+  /** When it was made (local time, ISO); null for a database copy on its own. */
+  created: string | null;
+  /** The Station Studio that made it; null for a database copy. */
+  version: string | null;
+  stations: { slug: string; name: string }[];
+  songs: number;
+  weeks: number;
+  /** Its email account had a password, left out of the backup. */
+  email_password: boolean;
+  /** From an older Studio: updated as it's restored. */
+  older: boolean;
+}
+
+/** An uploaded backup waiting to be restored. */
+export interface WaitingBackup extends BackupAbout {
+  id: string;
+  name: string | null;
+}
+
+export interface RestoredBackup {
+  about: BackupAbout;
+  /** The backup of what was here before. */
+  saved: string;
+  /** Anything to do now, in words. */
+  notes: string[];
+}
+
+/** Upload a backup to see what's in it (checked through): nothing's
+ *  replaced until restoreBackup. */
+export const inspectBackup = (file: File, fetch_ = fetch): Promise<WaitingBackup> => {
+  const body = new FormData();
+  body.append('file', file);
+  return fetch_('/api/backup/inspect', { method: 'POST', body }).then((r) => json<WaitingBackup>(r));
+};
+
+export const forgetBackup = (id: string, fetch_ = fetch): Promise<{ ok: boolean }> =>
+  fetch_(`/api/backup/inspect/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) =>
+    json<{ ok: boolean }>(r),
+  );
+
+export const restoreBackup = (id: string, fetch_ = fetch): Promise<RestoredBackup> =>
+  fetch_('/api/backup/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id }),
+  }).then((r) => json<RestoredBackup>(r));

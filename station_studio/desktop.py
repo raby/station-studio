@@ -307,6 +307,7 @@ def attach_routes(app, desk: DesktopState) -> None:
 
     from api.deps import get_db
     from engine.exporter import resolve_output_dir
+    from station_studio.backup import BackupError, backups_folder
 
     router = APIRouter(tags=["app"])
 
@@ -342,13 +343,20 @@ def attach_routes(app, desk: DesktopState) -> None:
     @router.post("/api/app/reveal")
     def app_reveal(body: RevealRequest, request: Request, db: Session = Depends(get_db)) -> dict:
         """Show an exported file (or the exports folder) in Finder, File
-        Explorer or the file manager. Only what's in the exports folder."""
+        Explorer or the file manager; or a backup Studio kept (backups/,
+        as before a restore). Only what's in those folders."""
         guard(request)
         folder = resolve_output_dir(db)
         target = Path(body.path).expanduser().resolve()
-        if target != folder and not target.is_relative_to(folder):
+        try:
+            kept = backups_folder().resolve()
+        except BackupError:
+            kept = None
+        if kept is not None and target.is_relative_to(kept):
+            pass
+        elif target != folder and not target.is_relative_to(folder):
             raise HTTPException(403, "Only files in the exports folder")
-        if target == folder:
+        elif target == folder:
             folder.mkdir(parents=True, exist_ok=True)  # nothing exported yet
         try:
             reveal(target)

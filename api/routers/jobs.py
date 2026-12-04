@@ -69,6 +69,7 @@ from engine.week_change_store import (
 from api.deps import get_db, get_session_factory
 from api.job_runner import (
     JobSnapshot,
+    JobsPaused,
     JobStartConflict,
     JobStore,
     KIND_GENERATE,
@@ -471,6 +472,8 @@ def start_generate_job(
             db, station, week=payload.week, seed=payload.seed,
             session_factory=session_factory, job_store=job_store,
         )
+    except JobsPaused as e:  # Studio's being restored from a backup
+        raise HTTPException(status_code=409, detail=str(e))
     except JobStartConflict as e:
         # 409 with a structured detail so the frontend can route to
         # the existing job rather than failing the user's click.

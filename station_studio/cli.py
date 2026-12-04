@@ -6,10 +6,10 @@ their own pools, and re-seed the bundled examples.
 
 t2 scope (this commit): `generate` + `export` + `backup`. The full
 design list — installed-user scripting without a repo. Cron-able
-generation, file-or-stdout XML export, and a one-shot tar of the
-whole app-home for off-box backup.
+generation, and file-or-stdout XML export. `backup` and `restore`
+(station_studio/backup.py) are Settings › Backup's.
 
-All six subcommands share the same shape:
+All the subcommands share the same shape:
   * Click subcommand under the `main` group.
   * `bootstrap()` runs FIRST so the app-home + DB env vars are set
     before any engine/api import touches `engine.database`.
@@ -609,9 +609,10 @@ def export_cmd(
 @main.command(
     name="backup",
     help=(
-        "Tar up the app-home (DB, stations, exports, anything else under "
-        "$STATION_STUDIO_HOME). Writes a timestamped .tar.gz under the "
-        "home's `backups/` subdir by default; override with --output."
+        "Back up Studio: its stations, songs, weeks, schedules and settings, "
+        "in one .zip (as Settings › Backup downloads), written to the home's "
+        "backups/ folder unless --output says where. Restore it with "
+        "`station-studio restore`, or in Settings › Backup."
     ),
 )
 @click.option(
@@ -619,73 +620,87 @@ def export_cmd(
     type=click.Path(dir_okay=False, writable=True, path_type=Path),
     default=None,
     help=(
-        "Output path for the backup archive. Default: "
-        "$STATION_STUDIO_HOME/backups/station-studio-YYYYMMDD-HHMMSS.tar.gz"
+        "Where to write the backup. Default: "
+        "$STATION_STUDIO_HOME/backups/station-studio-backup-YYYYMMDD-HHMMSS.zip"
     ),
 )
 @click.pass_context
 def backup_cmd(ctx: click.Context, output: Path | None) -> None:
-    """Tarball the whole app-home for off-box backup.
-
-    Strategy: stream-write a `tar.gz` containing every file under
-    `$STATION_STUDIO_HOME` EXCEPT the `backups/` subdir itself (would
-    cause infinite recursion + bloat — older backups don't belong
-    inside newer ones). The archive paths are relative to the home,
-    so restore is `tar xzf` into any empty STATION_STUDIO_HOME of the
-    user's choice (same machine, new machine, into a docker volume).
-
-    Output path always lives OUTSIDE the recursed-into tree (under
-    backups/, which is excluded) so even when --output points inside
-    the home, we don't tar our own output mid-write.
-    """
+    """station_studio/backup.py has what's in a backup (everything is
+    in the database; the email password is left out)."""
     _bootstrap()
 
     import datetime as _dt
-    import tarfile as _tarfile
 
-    from station_studio.home import get_home
+    from station_studio import backup
 
-    home = get_home()
-    if not home.is_dir():
-        click.echo(
-            f"Error: app-home {home} doesn't exist — nothing to back up.",
-            err=True,
-        )
-        ctx.exit(1)
+    try:
+        database = backup.live_database()
+        if output is None:
+            stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+            output = backup.backups_folder(database) / f"station-studio-backup-{stamp}.zip"
+        else:
+            output = output.expanduser().resolve()
+        about = backup.make(database, output)
+    except backup.BackupError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Wrote {output} ({output.stat().st_size:,} bytes): {_summary(about)}")
+    if about.email_password:
+        click.echo("Your email password isn't in it: enter it again in Settings › Email after "
+                   "restoring on another computer.")
 
-    if output is None:
-        ts = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-        backups_dir = home / "backups"
-        backups_dir.mkdir(parents=True, exist_ok=True)
-        output = backups_dir / f"station-studio-{ts}.tar.gz"
-    else:
-        output = output.expanduser().resolve()
-        output.parent.mkdir(parents=True, exist_ok=True)
 
-    # The exclude filter — keeps `backups/` (recursion-safety) AND
-    # any pyc/cache crud out. Tarfile's `filter=` is called per
-    # member; returning None drops it.
-    def _filter(tarinfo: _tarfile.TarInfo) -> _tarfile.TarInfo | None:
-        # Member name is relative to `arcname` (set on add below).
-        # Drop the `backups/` subtree + bytecode caches.
-        parts = Path(tarinfo.name).parts
-        if "backups" in parts:
-            return None
-        if "__pycache__" in parts:
-            return None
-        if tarinfo.name.endswith(".pyc"):
-            return None
-        return tarinfo
+def _summary(about) -> str:
+    n = len(about.stations)
+    return (f"{n} station{'' if n == 1 else 's'}, {about.songs:,} song{'' if about.songs == 1 else 's'}, "
+            f"{about.weeks:,} week{'' if about.weeks == 1 else 's'}")
 
-    with _tarfile.open(output, "w:gz") as tar:
-        # arcname='.' keeps paths relative to the home — restore is
-        # `tar xzf foo.tar.gz -C $STATION_STUDIO_HOME` and members land
-        # back where they came from.
-        tar.add(str(home), arcname=".", filter=_filter)
 
-    size = output.stat().st_size
-    click.echo(f"Wrote {output} ({size:,} bytes)")
+@main.command(
+    name="restore",
+    help=(
+        "Restore Studio from a backup (a .zip from Settings › Backup or "
+        "`station-studio backup`, or a database copy from backups/): "
+        "everything in Studio is replaced with what's in it, after what's "
+        "here is saved as a backup in backups/. With Station Studio "
+        "running, restore in its Settings › Backup instead."
+    ),
+)
+@click.argument("file", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--yes", "-y", is_flag=True, help="Don't ask first.")
+@click.pass_context
+def restore_cmd(ctx: click.Context, file: Path, yes: bool) -> None:
+    _bootstrap()
 
+    from station_studio import backup
+
+    try:
+        database = backup.live_database()
+        if backup.in_use(database):
+            raise click.ClickException(
+                "Station Studio is running: restore in its Settings › Backup, or quit it and try again.")
+        about = backup.inspect(file)
+    except backup.BackupError as exc:
+        raise click.ClickException(str(exc)) from exc
+    made = f", made {about.created.replace('T', ' ')[:16]} by Station Studio {about.version}" \
+        if about.created and about.version else ""
+    click.echo(f"{file.name}{made}: {_summary(about)}.")
+    for station in about.stations:
+        click.echo(f"  {station['name']}")
+    if about.older:
+        click.echo("It's from an older Studio: it's updated as it's restored.")
+    if not yes:
+        click.confirm("Replace everything in Station Studio with this backup?", abort=True)
+    if backup.in_use(database):  # started while it asked
+        raise click.ClickException(
+            "Station Studio is running: restore in its Settings › Backup, or quit it and try again.")
+    try:
+        restored = backup.restore(file, database)
+    except backup.BackupError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Restored. What was here before is saved in {restored.saved}.")
+    for note in restored.notes:
+        click.echo(note)
 
 if __name__ == "__main__":
     main()

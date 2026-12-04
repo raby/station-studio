@@ -62,6 +62,7 @@ import threading
 import time
 import traceback
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator
 
@@ -124,6 +125,11 @@ class JobStartConflict(Exception):
             f"{existing_job_id}"
         )
         self.existing_job_id = existing_job_id
+
+
+class JobsPaused(Exception):
+    """No job starts while Studio is restored from a backup
+    (JobStore.paused): its database is being replaced."""
 
 
 @dataclass
@@ -252,6 +258,26 @@ class JobStore:
         self._lock = threading.RLock()
         self._grace = grace_seconds
         self._monotonic = monotonic
+        self._paused = False
+
+    @contextmanager
+    def paused(self):
+        """While Studio is restored from a backup (api/routers/backup.py):
+        no job that writes starts (JobsPaused); previews, which only
+        read, carry on. Raises JobsPaused itself, without pausing, when
+        one that writes is running: that has to finish first."""
+        with self._lock:
+            self._gc_under_lock()
+            if self._paused:
+                raise JobsPaused("Studio is being restored from a backup already.")
+            if any(j.status == JOB_STATUS_RUNNING and j.kind != KIND_PREVIEW for j in self._jobs.values()):
+                raise JobsPaused("A week is being made: try again when it's done.")
+            self._paused = True
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._paused = False
 
     # ------------------------------------------------------------------
     # Public API
@@ -321,6 +347,8 @@ class JobStore:
             )
 
         with self._lock:
+            if self._paused and kind != KIND_PREVIEW:
+                raise JobsPaused("Studio is being restored from a backup: try again in a moment.")
             # Lazy GC first — clears expired jobs so the (slug, kind)
             # existence check below doesn't fire on stale entries.
             self._gc_under_lock()

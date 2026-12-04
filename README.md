@@ -101,7 +101,10 @@ it against GitHub's SHA-256 for that file, and restarts into it).
 
 Data lives in `~/.station-studio` (Windows:
 `%USERPROFILE%\.station-studio`), the same folder the pip install
-uses, and updating or uninstalling never touches it. Exports go in
+uses, and updating or uninstalling never touches it. Settings › Backup
+downloads a backup of everything in it as one file, and restores from
+one (on this computer or another); `station-studio backup` and
+`station-studio restore` do the same from a terminal. Exports go in
 its `exports/` folder, where Station Player finds them. The app keeps
 a log there too (`station-studio.log`). Before an update changes the
 database, Studio saves a copy of it in `backups/`
@@ -130,8 +133,9 @@ docker compose up --build       # first run builds; later runs reuse
 Open <http://localhost:8001>. App-home (your DB + imported pools +
 exports) lives in a docker-managed volume named
 `station-studio-data`, so state survives `docker compose down`.
-Inspect with `docker volume inspect station-studio-data`; back up
-with:
+Inspect with `docker volume inspect station-studio-data`. Settings ›
+Backup downloads a backup of your stations (and restores one), or back
+up the whole volume with:
 
 ```bash
 docker run --rm -v station-studio-data:/data -v $PWD:/backup \
