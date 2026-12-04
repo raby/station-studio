@@ -268,8 +268,9 @@ class JobStore:
         one that writes is running: that has to finish first."""
         with self._lock:
             self._gc_under_lock()
-            if self._paused or any(j.status == JOB_STATUS_RUNNING and j.kind != KIND_PREVIEW
-                                   for j in self._jobs.values()):
+            if self._paused:
+                raise JobsPaused("Studio is being restored from a backup already.")
+            if any(j.status == JOB_STATUS_RUNNING and j.kind != KIND_PREVIEW for j in self._jobs.values()):
                 raise JobsPaused("A week is being made: try again when it's done.")
             self._paused = True
         try:

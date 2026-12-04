@@ -738,6 +738,28 @@ def test_restore_subcommand_puts_a_backup_back(
     assert list((cli_home_with_station_and_pool / "backups").glob("before-restore-*.zip"))
 
 
+def test_restore_subcommand_waits_for_a_running_studio(
+    runner: CliRunner, cli_home_with_station_and_pool: Path, tmp_path: Path
+) -> None:
+    """A Studio running on this database (holding its schedules) could
+    change things mid-restore: restore in its Settings › Backup, or quit it."""
+    import json
+    import sqlite3
+    from datetime import datetime, timedelta
+
+    target = tmp_path / "bk.zip"
+    assert runner.invoke(main, ["backup", "--output", str(target)]).exit_code == 0
+    until = (datetime.now().astimezone() + timedelta(seconds=60)).isoformat()
+    con = sqlite3.connect(cli_home_with_station_and_pool / "station_studio.db")
+    con.execute("INSERT OR REPLACE INTO config(key, value) VALUES ('schedule_lease', ?)",
+                (json.dumps({"by": "the app", "until": until}),))
+    con.commit()
+    con.close()
+    result = runner.invoke(main, ["restore", str(target), "--yes"])
+    assert result.exit_code != 0
+    assert "Station Studio is running: restore in its Settings › Backup, or quit it" in result.output
+
+
 def test_restore_subcommand_says_what_isnt_a_backup(
     runner: CliRunner, isolated_cli_home: Path, tmp_path: Path
 ) -> None:

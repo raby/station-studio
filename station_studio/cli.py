@@ -662,8 +662,8 @@ def _summary(about) -> str:
         "Restore Studio from a backup (a .zip from Settings › Backup or "
         "`station-studio backup`, or a database copy from backups/): "
         "everything in Studio is replaced with what's in it, after what's "
-        "here is saved as a backup in backups/. Best with Station Studio "
-        "closed."
+        "here is saved as a backup in backups/. With Station Studio "
+        "running, restore in its Settings › Backup instead."
     ),
 )
 @click.argument("file", type=click.Path(exists=True, dir_okay=False, path_type=Path))
@@ -676,6 +676,9 @@ def restore_cmd(ctx: click.Context, file: Path, yes: bool) -> None:
 
     try:
         database = backup.live_database()
+        if backup.in_use(database):
+            raise click.ClickException(
+                "Station Studio is running: restore in its Settings › Backup, or quit it and try again.")
         about = backup.inspect(file)
     except backup.BackupError as exc:
         raise click.ClickException(str(exc)) from exc

@@ -84,6 +84,7 @@
       lines: [
         [{ b: 'Settings › Backup' }, ' downloads a backup: one file with everything in Station Studio, its stations, their songs and weeks, schedules and settings. Keep one somewhere safe now and then, or take it to another computer to move Studio there. Your email password isn’t in it: enter it again there.'],
         [{ b: 'Restore from a backup…' }, ' says what’s in the one you choose before anything changes. Restoring replaces everything in Studio with it, after saving what’s here as a backup in Studio’s backups folder, so you can go back. A backup from an older Studio is updated as it’s restored, and scheduled weeks don’t make up the weeks between.'],
+        ['Moving to another computer? Once Studio’s restored there, turn off ', { b: 'Every week, by itself' }, ' on the old one (or uninstall it), or both will make each week.'],
       ],
     },
     {

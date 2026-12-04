@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sqlite3
+import time
 import zipfile
-from contextlib import closing
-from datetime import datetime
+from contextlib import closing, contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from api.job_runner import KIND_GENERATE, KIND_PREVIEW, JobsPaused, JobStore
+from api.scheduler import Busy
 from engine import schedule as sched
 from engine.seeding import auto_import_starter_pools, seed_all
 from station_studio import backup
@@ -23,6 +26,7 @@ from station_studio.bootstrap import bundled_path
 from tests.test_scheduler import world  # noqa: F401 - the fixture
 
 NOW = datetime(2026, 12, 4, 9, 30)
+BEING = "Studio is being restored from a backup: try again in a moment."
 EMAIL = {"to": "rob@example.com", "sender": "", "host": "smtp.example.com", "port": 587,
          "security": "starttls", "user": "rob@example.com", "password": "app-pass-1234"}
 
@@ -365,7 +369,7 @@ def test_jobs_that_write_dont_start_while_paused_and_previews_do():
         with pytest.raises(JobsPaused, match="being restored"):
             store.start(slug="s", kind=KIND_GENERATE, stream_factory=lambda: iter(()), on_result=lambda r: {})
         assert store.start(slug="s", kind=KIND_PREVIEW, stream_factory=lambda: iter(()), on_result=lambda r: {})
-        with pytest.raises(JobsPaused):
+        with pytest.raises(JobsPaused, match="being restored from a backup already"):
             with store.paused():  # one restore at a time
                 pass
     store.start(slug="s2", kind=KIND_GENERATE, stream_factory=lambda: iter(()), on_result=lambda r: {})
@@ -387,11 +391,20 @@ def test_no_pause_while_a_week_is_being_made():
 
 
 class _Scheduler:
+    """The scheduler, as far as a restore goes."""
+
     def __init__(self):
         self.running = False
+        self.was_paused = False
 
-    def busy(self):
-        return self.running
+    @contextmanager
+    def paused(self):
+        from api.scheduler import Busy
+
+        if self.running:
+            raise Busy("A scheduled week is being made: try again when it's done.")
+        self.was_paused = True
+        yield
 
 
 @pytest.fixture
@@ -437,7 +450,7 @@ def test_settings_restores_after_saying_whats_in_it(page, here, theirs):
     assert slugs(here) == ["starter", "stateful-starter"]  # nothing replaced yet
     r = page.post("/api/backup/restore", json={"id": got["id"]})
     assert r.status_code == 200, r.text
-    assert slugs(here) == ["starter"]
+    assert slugs(here) == ["starter"] and page.scheduler.was_paused
     assert Path(r.json()["saved"]).parent == here.parent / "backups" and r.json()["notes"] == []
     r = page.post("/api/backup/restore", json={"id": got["id"]})  # it's gone once restored
     assert r.status_code == 404 and "choose it again" in r.json()["detail"]
@@ -491,6 +504,21 @@ def test_nothing_else_changes_while_studio_is_restored(page, here):
         RESTORING.clear()
 
 
+def test_the_backup_waiting_stays_put_while_its_restored(page, theirs):
+    """Choosing another, or Cancel, from another window mid-restore would
+    take away the one being restored."""
+    from api.routers.backup import RESTORING
+
+    upload = _upload(page, theirs.read_bytes()).json()["id"]
+    RESTORING.set()
+    try:
+        for r in (_upload(page, theirs.read_bytes()), page.delete(f"/api/backup/inspect/{upload}")):
+            assert r.status_code == 409 and r.json()["detail"] == BEING
+    finally:
+        RESTORING.clear()
+    assert page.post("/api/backup/restore", json={"id": upload}).status_code == 200
+
+
 def test_one_restore_at_a_time(page, theirs):
     from api.routers.backup import RESTORING
 
@@ -504,19 +532,47 @@ def test_one_restore_at_a_time(page, theirs):
 
 
 def test_a_scheduled_week_waits_while_studio_is_restored(world):  # noqa: F811
-    """The scheduler's own runs don't come through the page: making the
-    week is refused (JobsPaused), and a scheduled run waits for the next
-    look, as when a week's being made already; one by hand says why."""
+    """The scheduler's own runs don't come through the page. Paused, it
+    doesn't look (nor take the schedules' lease, a write); a scheduled
+    time, even for a week that's there already (no week to make, so no
+    job), waits for the next look; Run it now doesn't start."""
     Session, scheduler, clock, tmp = world
     with Session() as db:
-        sched.save(db, "ts", sched.Schedule(on=True), clock())
-    with scheduler.job_store.paused():
+        sched.save(db, "ts", sched.Schedule(on=True, day=clock().weekday(), time="00:00"), clock() - timedelta(days=1))
+    with scheduler.paused():
+        assert scheduler.run_due() == []
         assert scheduler.run("ts", due=clock()) == {}  # nothing recorded: the next look runs it
-        by_hand = scheduler.run("ts")
-    assert by_hand["status"] == "failed"
-    assert by_hand["message"] == "Studio is being restored from a backup: try again in a moment."
+        assert scheduler.run_now("ts") is False
+        with pytest.raises(Busy):
+            with scheduler.paused():  # one restore at a time
+                pass
     with Session() as db:
-        assert [r["by"] for r in sched.runs(db, "ts")] == ["hand"]
+        assert sched.runs(db, "ts") == [] and config_value(db, sched.LEASE_KEY) is None
+    assert [r["status"] for r in scheduler.run_due()] == ["ok"]  # and after, it runs
+
+
+def test_no_pause_while_a_scheduled_week_is_under_way(world):  # noqa: F811
+    Session, scheduler, clock, tmp = world
+    scheduler._running["ts"] = "Generating week 3"
+    with pytest.raises(Busy, match="A scheduled week is being made"):
+        with scheduler.paused():
+            pass
+
+
+def test_making_a_week_by_hand_says_why_it_waits(world):  # noqa: F811
+    """A Run it now already under way when the restore starts reaches
+    making the week: refused, it says why."""
+    Session, scheduler, clock, tmp = world
+    with scheduler.job_store.paused():
+        by_hand = scheduler.run("ts")
+    assert by_hand["status"] == "failed" and by_hand["message"] == BEING
+
+
+def config_value(db, key):
+    from engine.models import Config
+
+    row = db.query(Config).filter(Config.key == key).first()
+    return row.value if row else None
 
 
 def test_settings_says_when_theres_nothing_to_back_up(page, here, monkeypatch):
@@ -552,3 +608,124 @@ def test_nothing_restored_when_whats_here_cant_be_saved_first(here, theirs, monk
                                                  "Couldn't write the backup to .*No space left on device"):
         backup.restore(theirs, here)
     assert slugs(here) == ["starter", "stateful-starter"]
+
+
+def test_undoing_a_restore_brings_the_email_password_back(here, tmp_path):
+    """What was here is saved with its password (it stays beside the
+    database, which has it anyway), so undoing is exact even after a
+    backup of another account."""
+    other = studio(tmp_path / "other.db", stations=("starter",))
+    config(other, "email", {**EMAIL, "user": "someone@else.com"})
+    backup.make(other, tmp_path / "theirs.zip")
+    config(here, "email", EMAIL)
+    restored = backup.restore(tmp_path / "theirs.zip", here)
+    assert json.loads(config(here, "email"))["password"] == ""
+    assert not backup.inspect(Path(restored.saved)).email_password  # kept, not left out
+    backup.restore(Path(restored.saved), here)
+    assert json.loads(config(here, "email")) == EMAIL
+
+
+def test_a_database_from_before_migrations_is_too_old(tmp_path):
+    old = studio(tmp_path / "old.db")
+    with closing(sqlite3.connect(old)) as con:
+        con.execute("DROP TABLE alembic_version")
+    with pytest.raises(backup.BackupError, match="from a Station Studio too old to restore here"):
+        backup.inspect(old)
+
+
+def test_a_backup_from_the_first_studio_takes_every_update(here, tmp_path):
+    from alembic.script import ScriptDirectory
+
+    scripts = ScriptDirectory.from_config(backup._migrations())
+    first = list(scripts.walk_revisions())[-1].revision
+    old = studio(tmp_path / "first.db", first)
+    backup.restore(old, here)
+    with closing(sqlite3.connect(here)) as con:
+        assert con.execute("SELECT version_num FROM alembic_version").fetchone()[0] == scripts.get_current_head()
+        assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_an_older_backups_weeks_come_through_its_updates(here, tmp_path):
+    """Updates that move data (each week's first version, from its
+    playlist) run on a backup's weeks, in the one transaction restoring
+    runs them in."""
+    from alembic import command
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from api.deps import get_db
+    from api.main import app
+
+    old = studio(tmp_path / "old.db", stations=("starter",))
+    engine = backup._engine(old)
+    made = sessionmaker(engine)
+
+    def db():
+        with made() as s:
+            yield s
+
+    app.dependency_overrides[get_db] = db
+    try:
+        client = TestClient(app, base_url="http://localhost")
+        for week in (1, 2):
+            assert client.post("/api/stations/starter/generate", json={"week": week, "seed": 5}).status_code == 201
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+    with closing(sqlite3.connect(old)) as con:
+        entries = con.execute("SELECT COUNT(*) FROM playlist_entry").fetchone()[0]
+    engine = backup._engine(old)
+    with engine.begin() as connection:  # back to before playlist versions
+        config_ = backup._migrations()
+        config_.attributes["connection"] = connection
+        command.downgrade(config_, "08c84df31980")
+    engine.dispose()
+    about = backup.inspect(old)
+    assert about.older and about.weeks == 2
+    backup.restore(old, here)
+    with closing(sqlite3.connect(here)) as con:
+        assert con.execute("SELECT COUNT(*) FROM playlist").fetchone()[0] == 2
+        assert con.execute("SELECT COUNT(*) FROM playlist_version").fetchone()[0] == 2
+        assert con.execute("SELECT COUNT(*) FROM playlist_entry").fetchone()[0] == entries
+        assert con.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_whats_left_of_a_restore_cut_short_is_tidied(here, theirs):
+    left = here.parent / ".restore-abc123"
+    left.mkdir()
+    (left / "station_studio.db").write_bytes(b"x" * 1000)
+    recent = here.parent / ".restore-now"
+    recent.mkdir()
+    old = time.time() - 2 * 3600
+    os.utime(left, (old, old))
+    backup.restore(theirs, here)
+    assert not left.exists()
+    assert recent.exists()  # maybe another's under way: not yet
+
+
+def test_a_running_studio_is_seen(here):
+    assert not backup.in_use(here)
+    later = datetime.now().astimezone() + timedelta(seconds=60)
+    config(here, "schedule_lease", {"by": "x", "until": later.isoformat()})
+    assert backup.in_use(here)
+    config(here, "schedule_lease", {"by": "x", "until": (later - timedelta(minutes=5)).isoformat()})
+    assert not backup.in_use(here)  # quit (or crashed) a while ago
+    config(here, "schedule_lease", "not json")
+    assert not backup.in_use(here)
+    assert not backup.in_use(here.parent / "none.db")
+
+
+def test_the_studio_running_the_schedules_still_does_after_a_restore(here, tmp_path):
+    """The lease is this database's, not the backup's: the Studio that's
+    restoring holds it on, so it's still seen running (and another
+    Studio on the database doesn't take the schedules over)."""
+    other = studio(tmp_path / "other.db", stations=("starter",))
+    config(other, "schedule_lease", {"by": "the old computer's", "until": "2099-01-01T00:00:00+00:00"})
+    backup.make(other, tmp_path / "theirs.zip")  # (left out of the backup anyway)
+    ours = {"by": "this Studio", "until": "2026-12-04T09:31:30+00:00"}
+    config(here, "schedule_lease", ours)
+    backup.restore(tmp_path / "theirs.zip", here)
+    assert json.loads(config(here, "schedule_lease")) == ours
+    config(other, "schedule_lease", {"by": "the old computer's", "until": "2099-01-01T00:00:00+00:00"})
+    backup.restore(other, here)  # a database copy, with a lease in it: ours still
+    assert json.loads(config(here, "schedule_lease")) == ours

@@ -12,6 +12,9 @@ Left out of a backup:
   * The email password (Settings › Email): a backup is a file that can
     end up anywhere. Restoring keeps this Studio's password when the
     backup's email is for the same account; otherwise it's entered again.
+    (The backup saved before a restore keeps it: it stays in backups/,
+    beside the database that has it anyway, so undoing a restore
+    brings it back too.)
   * Which Studio is running the schedules (engine.schedule's lease).
 
 Restoring replaces everything in Studio with the backup's, after saving
@@ -83,6 +86,26 @@ def live_database() -> Path:
     return path
 
 
+def in_use(database: Path, now: _dt.datetime | None = None) -> bool:
+    """Whether a Station Studio is running on `database` now: one is
+    holding its schedules (engine.schedule's lease, renewed every half
+    minute while it runs). `station-studio restore` waits for it to quit:
+    restoring in its Settings › Backup keeps it from changing anything
+    meanwhile, which a restore from outside can't."""
+    if not database.is_file():
+        return False
+    try:
+        con = _read_only(database)
+        try:
+            row = con.execute("SELECT value FROM config WHERE key = 'schedule_lease'").fetchone()
+        finally:
+            con.close()
+        until = _dt.datetime.fromisoformat(json.loads(row[0])["until"]) if row and row[0] else None
+    except (sqlite3.Error, ValueError, TypeError, KeyError):
+        return False
+    return until is not None and until > (now or _dt.datetime.now()).astimezone()
+
+
 def backups_folder(database: Path | None = None) -> Path:
     """backups/ beside the database, where the copies before an update
     and before a restore go, and `station-studio backup` writes."""
@@ -110,30 +133,55 @@ def _read_only(database: Path) -> sqlite3.Connection:
     return sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)
 
 
+def _work(folder: Path | None, prefix: str):
+    """A temporary folder (in `folder`, else the system's). Not being able
+    to remove it afterwards (Windows can hold a file a moment longer)
+    doesn't undo what was done in it: _tidy has it next time."""
+    return tempfile.TemporaryDirectory(dir=folder, prefix=prefix, ignore_cleanup_errors=True)
+
+
+def _tidy(folder: Path, prefix: str, older_than: _dt.timedelta = _dt.timedelta(hours=1)) -> None:
+    """Work folders a backup or restore left behind in `folder` (Studio
+    quit, or crashed, part way through): each the size of the database."""
+    cutoff = _dt.datetime.now().timestamp() - older_than.total_seconds()
+    try:
+        left = [p for p in folder.iterdir() if p.is_dir() and p.name.startswith(prefix)]
+    except OSError:
+        return
+    for path in left:
+        try:
+            if path.stat().st_mtime < cutoff:
+                shutil.rmtree(path, ignore_errors=True)
+        except OSError:
+            pass
+
+
 # ---- making one ----------------------------------------------------------------------
 
 
-def make(database: Path, out: Path, *, now: _dt.datetime | None = None) -> About:
+def make(database: Path, out: Path, *, now: _dt.datetime | None = None, password: bool = False) -> About:
     """Write a backup of `database` to `out` (a .zip), written under a
-    temporary name and moved into place. Returns what's in it."""
+    temporary name and moved into place. Returns what's in it. The email
+    password is left out unless `password` (save_before_restore's)."""
     from station_studio import __version__
 
     now = now or _dt.datetime.now()
     if not database.is_file():
         raise BackupError(f"There's no database at {database} to back up.")
     try:
-        return _make(database, out, now, __version__)
+        return _make(database, out, now, __version__, password)
     except OSError as exc:  # no room, or a folder that can't be written to
         raise BackupError(f"Couldn't write the backup to {out}: {exc}") from exc
 
 
-def _make(database: Path, out: Path, now: _dt.datetime, version: str) -> About:
+def _make(database: Path, out: Path, now: _dt.datetime, version: str, password: bool) -> About:
     out.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=out.parent, prefix=".backup-") as work:
+    _tidy(out.parent, ".backup-")
+    with _work(out.parent, ".backup-") as work:
         copy = Path(work) / DATABASE
         try:
             _copy_database(database, copy)
-            had_password = _leave_out(copy)
+            had_password = _leave_out(copy, password)
             about = _about(copy)
         except sqlite3.Error as exc:
             raise BackupError(f"Couldn't copy Studio's database: {exc}") from exc
@@ -168,10 +216,10 @@ def _copy_database(src_file: Path, dest_file: Path) -> None:
         src.close()
 
 
-def _leave_out(copy: Path) -> bool:
-    """Take the email password and the schedules' lease out of a copy,
-    and squeeze it so they're not left in its free space either. True
-    when there was a password."""
+def _leave_out(copy: Path, password: bool = False) -> bool:
+    """Take the email password (unless `password`) and the schedules'
+    lease out of a copy, and squeeze it so they're not left in its free
+    space either. True when a password was left out."""
     con = sqlite3.connect(copy)
     try:
         had = False
@@ -181,7 +229,7 @@ def _leave_out(copy: Path) -> bool:
                 email = json.loads(row[0])
             except ValueError:
                 email = None
-            if isinstance(email, dict) and email.get("password"):
+            if isinstance(email, dict) and email.get("password") and not password:
                 had = True
                 email["password"] = ""
                 con.execute("UPDATE config SET value = ? WHERE key = 'email'", (json.dumps(email),))
@@ -255,7 +303,7 @@ def unpack(upload: Path, work: Path) -> tuple[Path, dict]:
 def inspect(upload: Path) -> About:
     """What's in a backup (or a database file on its own), checked
     through: BackupError saying why it can't be restored, if it can't."""
-    with tempfile.TemporaryDirectory(prefix="station-studio-restore-") as work:
+    with _work(None, "station-studio-restore-") as work:
         database, manifest = unpack(upload, Path(work))
         about = _check(database)
     about.created = manifest.get("created") if isinstance(manifest.get("created"), str) else None
@@ -282,7 +330,9 @@ def _check(database: Path) -> About:
     except sqlite3.DatabaseError as exc:
         raise BackupError(f"That backup's database can't be read: {exc}") from exc
     revision, head, known = row[0] if row else None, *_revisions()
-    if revision is None or revision not in known:
+    if revision is None:
+        raise BackupError("That database is from a Station Studio too old to restore here.")
+    if revision not in known:
         raise BackupError("That backup was made by a newer Station Studio: update Studio, then restore it.")
     try:
         about = _about(database)
@@ -343,7 +393,8 @@ def restore(upload: Path, database: Path, *, now: _dt.datetime | None = None) ->
     backups/. The database file stays where it is (SQLite copies the
     backup into it), so Studio needn't stop."""
     now = now or _dt.datetime.now()
-    with tempfile.TemporaryDirectory(dir=database.parent, prefix=".restore-") as work:
+    _tidy(database.parent, ".restore-")
+    with _work(database.parent, ".restore-") as work:
         incoming, manifest = unpack(upload, Path(work))
         about = _check(incoming)
         about.created = manifest.get("created") if isinstance(manifest.get("created"), str) else None
@@ -382,7 +433,8 @@ def restore(upload: Path, database: Path, *, now: _dt.datetime | None = None) ->
 
 def _ready(incoming: Path, database: Path, now: _dt.datetime) -> list[str]:
     """The backup's database made right for here: this Studio's email
-    password kept when it's the same account, no lease, and its
+    password kept when it's the same account, which Studio runs the
+    schedules kept as it is here (the one restoring, still), and its
     schedules not making up for the time since. What to tell the person."""
     from sqlalchemy.orm import Session
 
@@ -399,11 +451,14 @@ def _ready(incoming: Path, database: Path, now: _dt.datetime) -> list[str]:
             theirs["password"] = ours["password"]
         elif theirs.get("user"):
             notes.append("Enter your email password again in Settings › Email: backups leave it out.")
+    lease = _config(database, "schedule_lease") if database.is_file() else None
     con = sqlite3.connect(incoming)
     try:
         if isinstance(theirs, dict):
             con.execute("UPDATE config SET value = ? WHERE key = 'email'", (json.dumps(theirs),))
         con.execute("DELETE FROM config WHERE key = 'schedule_lease'")
+        if lease is not None:
+            con.execute("INSERT INTO config(key, value) VALUES ('schedule_lease', ?)", (lease,))
         con.commit()
     finally:
         con.close()
@@ -417,16 +472,21 @@ def _ready(incoming: Path, database: Path, now: _dt.datetime) -> list[str]:
     return notes
 
 
-def _email(database: Path):
+def _config(database: Path, key: str) -> str | None:
     con = _read_only(database)
     try:
-        row = con.execute("SELECT value FROM config WHERE key = 'email'").fetchone()
+        row = con.execute("SELECT value FROM config WHERE key = ?", (key,)).fetchone()
     except sqlite3.Error:
         return None
     finally:
         con.close()
+    return row[0] if row else None
+
+
+def _email(database: Path):
+    value = _config(database, "email")
     try:
-        return json.loads(row[0]) if row and row[0] else None
+        return json.loads(value) if value else None
     except ValueError:
         return None
 
@@ -476,7 +536,7 @@ def save_before_restore(database: Path, now: _dt.datetime) -> Path:
         n += 1
         out = folder / f"before-restore-{stamp}-{n}.zip"
     if database.is_file():
-        make(database, out, now=now)
+        make(database, out, now=now, password=True)
     kept = sorted((m.group(1), int(m.group(2) or 1), f)
                   for f in folder.iterdir() if (m := _BEFORE_RESTORE.fullmatch(f.name)))
     for *_, old in kept[:-KEPT]:

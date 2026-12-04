@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 import random
 import threading
+from contextlib import contextmanager
 import time
 import uuid
 from datetime import datetime
@@ -77,6 +78,7 @@ class Scheduler:
         self.poll = poll
         self._lock = threading.Lock()
         self._running: dict[str, str] = {}  # slug -> what's under way, for the page
+        self._paused = False  # while Studio's restored from a backup
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.me = uuid.uuid4().hex  # which Studio holds the schedules (engine.schedule.hold)
@@ -112,6 +114,9 @@ class Scheduler:
     def run_due(self) -> list[dict]:
         """Run every schedule whose time has come; returns their runs."""
         seen = self.clock()
+        with self._lock:
+            if self._paused:  # being restored: the next look, after
+                return []
         with self.session_factory() as db:
             if not sched.hold(db, self.me, seen):
                 return []  # another Studio on this database runs them
@@ -121,10 +126,22 @@ class Scheduler:
 
     # ---- one run ------------------------------------------------------------------
 
-    def busy(self) -> bool:
-        """Any station's schedule under way (a restore waits for it)."""
+    @contextmanager
+    def paused(self):
+        """While Studio is restored from a backup (api/routers/backup.py):
+        no schedule runs; a scheduled time waits for the next look after.
+        Raises Busy itself, without pausing, when one's under way: that
+        has to finish first. Checked and set together, so none can start
+        in between."""
         with self._lock:
-            return bool(self._running)
+            if self._running or self._paused:
+                raise Busy("A scheduled week is being made: try again when it's done.")
+            self._paused = True
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._paused = False
 
     def running(self, slug: str) -> str | None:
         with self._lock:
@@ -134,7 +151,7 @@ class Scheduler:
         """Run `slug`'s schedule straight away, in the background. False
         when it's running already."""
         with self._lock:
-            if slug in self._running:
+            if slug in self._running or self._paused:
                 return False
             self._running[slug] = "Starting"
         threading.Thread(target=self.run, args=(slug,), kwargs={"claimed": True},
@@ -149,6 +166,8 @@ class Scheduler:
         the next look instead)."""
         if not claimed:
             with self._lock:
+                if self._paused:  # being restored: its time waits for the next look
+                    return {}
                 if slug in self._running:
                     # Run now is making it already: this time is dealt with.
                     with self.session_factory() as db:

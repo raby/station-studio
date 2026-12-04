@@ -11,9 +11,9 @@ what it replaces, before anything is replaced. One upload waits at a
 time, in a temporary folder, until it's restored or another's chosen.
 
 While it's restored, nothing else is changed: WhileRestoring answers
-any other change (from any page, or a script) with 409 and why, and no
-week starts being made (JobStore.paused, which the scheduler's runs
-wait for too).
+any other change (from any page, or a script) with 409 and why, no week
+starts being made (JobStore.paused), and no schedule runs
+(Scheduler.paused: a scheduled time waits for the next look).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from api.job_runner import JobsPaused, JobStore, get_job_store
-from api.scheduler import Scheduler, get_scheduler
+from api.scheduler import Busy, Scheduler, get_scheduler
 from station_studio import backup
 
 router = APIRouter(tags=["backup"])
@@ -86,8 +86,14 @@ def download_backup(database: Path = Depends(get_database_file)) -> FileResponse
                         background=BackgroundTask(shutil.rmtree, work, ignore_errors=True))
 
 
+def _not_while_restoring() -> None:
+    if RESTORING.is_set():  # the one waiting may be the one being restored
+        raise HTTPException(409, BEING_RESTORED)
+
+
 @router.post("/api/backup/inspect")
 def inspect_backup(file: UploadFile = File(...)) -> dict:
+    _not_while_restoring()
     _forget()  # one waits at a time
     work = Path(tempfile.mkdtemp(prefix="station-studio-restore-"))
     upload = work / "upload"
@@ -109,6 +115,7 @@ def inspect_backup(file: UploadFile = File(...)) -> dict:
 
 @router.delete("/api/backup/inspect/{upload_id}")
 def forget_backup(upload_id: str) -> dict:
+    _not_while_restoring()
     _forget(upload_id)
     return {"ok": True}
 
@@ -125,16 +132,14 @@ def restore_backup(payload: RestoreIn, database: Path = Depends(get_database_fil
         upload = _waiting.get(payload.id)
     if upload is None or not upload.is_file():
         raise HTTPException(404, "That backup isn't waiting to be restored any more: choose it again.")
-    if scheduler.busy():
-        raise HTTPException(409, "A scheduled week is being made: try again when it's done.")
     with _lock:
         if RESTORING.is_set():
             raise HTTPException(409, "Studio is being restored from a backup already.")
         RESTORING.set()
     try:
-        with job_store.paused():
+        with scheduler.paused(), job_store.paused():
             restored = backup.restore(upload, database)
-    except JobsPaused as exc:
+    except (Busy, JobsPaused) as exc:
         raise HTTPException(409, str(exc))
     except backup.BackupError as exc:
         raise HTTPException(400, str(exc))
