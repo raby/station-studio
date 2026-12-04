@@ -17,12 +17,13 @@ const ABOUT = {
   songs: 12345,
   weeks: 87,
   email_password: true,
+  passwords: false,
   older: false,
 };
 const RESTORED = {
   about: ABOUT,
   saved: '/Users/rob/.station-studio/backups/before-restore-20261204-093000.zip',
-  notes: ['Enter your email password again in Settings › Email: backups leave it out.'],
+  notes: ['Enter your email password again in Settings › Email: this backup left it out.'],
 };
 
 function studio(opts: { inspect?: Response; restore?: Response; reveal?: Response } = {}) {
@@ -52,6 +53,25 @@ describe('Settings › Backup', () => {
     const link = getByTestId('backup-download');
     expect(link.getAttribute('href')).toBe('/api/backup');
     expect(link.hasAttribute('download')).toBe(true);
+  });
+
+  it('includes passwords only when asked, saying to keep it safe', async () => {
+    const { getByTestId, queryByTestId } = render(Backup, { props: { fetchFn: studio().fetchFn } });
+    const tick = getByTestId('backup-passwords') as HTMLInputElement;
+    expect(tick.checked).toBe(false);
+    expect(queryByTestId('backup-passwords-warning')).toBeNull();
+    await fireEvent.click(tick);
+    expect(getByTestId('backup-download').getAttribute('href')).toBe('/api/backup?passwords=true');
+    expect(getByTestId('backup-passwords-warning')).toHaveTextContent('keep it somewhere safe');
+    await fireEvent.click(tick);
+    expect(getByTestId('backup-download').getAttribute('href')).toBe('/api/backup');
+  });
+
+  it('says when a chosen backup has the password in it', async () => {
+    const inspect = json({ id: 'up3', name: 'b.zip', ...ABOUT, passwords: true });
+    const { getByTestId, findByTestId } = render(Backup, { props: { fetchFn: studio({ inspect }).fetchFn } });
+    await choose(getByTestId('backup-file'));
+    expect(await findByTestId('backup-has-passwords')).toHaveTextContent('Your email password is in it.');
   });
 
   it("says what's in a backup before restoring, then restores and loads the page again", async () => {

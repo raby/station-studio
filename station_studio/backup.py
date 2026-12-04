@@ -9,12 +9,13 @@ aren't needed.) The copy is SQLite's own backup, so it's whole even
 while Studio is busy.
 
 Left out of a backup:
-  * The email password (Settings › Email): a backup is a file that can
-    end up anywhere. Restoring keeps this Studio's password when the
-    backup's email is for the same account; otherwise it's entered again.
-    (The backup saved before a restore keeps it: it stays in backups/,
-    beside the database that has it anyway, so undoing a restore
-    brings it back too.)
+  * The email password (Settings › Email), unless asked for (Include
+    passwords, `--passwords`): a backup is a file that can end up
+    anywhere, and anyone with one that has it can read it. Restoring
+    one without it keeps this Studio's password when the backup's email
+    is for the same account; otherwise it's entered again. (The backup
+    saved before a restore keeps it: it stays in backups/, beside the
+    database that has it anyway, so undoing a restore brings it back too.)
   * Which Studio is running the schedules (engine.schedule's lease).
 
 Restoring replaces everything in Studio with the backup's, after saving
@@ -65,6 +66,7 @@ class About:
     songs: int = 0
     weeks: int = 0
     email_password: bool = False  # left out of it (the account had one)
+    passwords: bool = False  # the email password's in it (Include passwords)
     older: bool = False  # made by an older Studio: updated as it's restored
 
     def to_dict(self) -> dict:
@@ -162,7 +164,8 @@ def _tidy(folder: Path, prefix: str, older_than: _dt.timedelta = _dt.timedelta(h
 def make(database: Path, out: Path, *, now: _dt.datetime | None = None, password: bool = False) -> About:
     """Write a backup of `database` to `out` (a .zip), written under a
     temporary name and moved into place. Returns what's in it. The email
-    password is left out unless `password` (save_before_restore's)."""
+    password is left out unless `password` (Include passwords, and
+    save_before_restore's)."""
     from station_studio import __version__
 
     now = now or _dt.datetime.now()
@@ -182,12 +185,14 @@ def _make(database: Path, out: Path, now: _dt.datetime, version: str, password: 
         try:
             _copy_database(database, copy)
             had_password = _leave_out(copy, password)
+            kept_password = password and _has_password(copy)
             about = _about(copy)
         except sqlite3.Error as exc:
             raise BackupError(f"Couldn't copy Studio's database: {exc}") from exc
         about.created = now.isoformat(timespec="seconds")
         about.version = version
         about.email_password = had_password
+        about.passwords = kept_password
         manifest = {"format": FORMAT, "app": "Station Studio", **about.to_dict()}
         manifest.pop("older")
         part = out.with_name(out.name + ".part")
@@ -239,6 +244,11 @@ def _leave_out(copy: Path, password: bool = False) -> bool:
         return had
     finally:
         con.close()
+
+
+def _has_password(database: Path) -> bool:
+    email = _email(database)
+    return isinstance(email, dict) and bool(email.get("password"))
 
 
 def _about(database: Path) -> About:
@@ -306,6 +316,7 @@ def inspect(upload: Path) -> About:
     with _work(None, "station-studio-restore-") as work:
         database, manifest = unpack(upload, Path(work))
         about = _check(database)
+        about.passwords = _has_password(database)  # (a database on its own may have it too)
     about.created = manifest.get("created") if isinstance(manifest.get("created"), str) else None
     about.version = manifest.get("version") if isinstance(manifest.get("version"), str) else None
     about.email_password = bool(manifest.get("email_password"))
@@ -450,7 +461,7 @@ def _ready(incoming: Path, database: Path, now: _dt.datetime) -> list[str]:
         if same:
             theirs["password"] = ours["password"]
         elif theirs.get("user"):
-            notes.append("Enter your email password again in Settings › Email: backups leave it out.")
+            notes.append("Enter your email password again in Settings › Email: this backup left it out.")
     lease = _config(database, "schedule_lease") if database.is_file() else None
     con = sqlite3.connect(incoming)
     try:
