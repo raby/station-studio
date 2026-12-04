@@ -82,8 +82,146 @@ const SETTINGS_TABS = [
   ["remote", "Phone remote", "phone", () => remoteSection()],
   ["car", "In the car", "car", () => carSection()],
   ["log", "Play log", "log", () => playLogSection()],
+  ["backup", "Backup", "download", () => backupSection()],
   ["app", "App", "app", () => appSection()],
 ];
+
+// ---------- Settings › Backup (backup.py) ---------------------------------
+// Download a backup of the player's settings, My playlists and logos;
+// restore from one: uploaded, said what's in it, then replaced only on
+// Restore. Afterwards the page loads again (everything may differ) and
+// says how it went, kept in sessionStorage across the reload.
+
+const BACKUP = { passwords: false, waiting: null, checking: false, restoring: false, error: null };
+const BACKUP_DONE = "sp.backup-restored";
+
+function backupWhen(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
+function backupHas(w) {
+  const parts = [
+    [w.stations, "radio station", "radio stations"], [w.playlists, "playlist of your own", "playlists of your own"],
+    [w.music, "music folder or playlist", "music folders and playlists"], [w.alarms, "alarm", "alarms"],
+  ].filter(([n]) => n).map(([n, one, many]) => `${n.toLocaleString()} ${n === 1 ? one : many}`);
+  if (w.passwords) parts.push("the phone remote's link");
+  if (!parts.length) return "It has the player's settings.";
+  const last = parts.pop();
+  return `It has ${parts.length ? `${parts.join(", ")} and ${last}` : last}.`;
+}
+
+async function backupChosen(input) {
+  const file = input.files && input.files[0];
+  input.value = "";  // the same file can be chosen again
+  if (!file) return;
+  await backupCancel();
+  Object.assign(BACKUP, { checking: true, error: null });
+  renderView();
+  try {
+    const res = await fetch(`/api/backup/inspect?name=${encodeURIComponent(file.name)}`, {
+      method: "POST", headers: { "Content-Type": "application/zip", "X-Station-Player": "1" }, body: file,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    BACKUP.waiting = data;
+  } catch (err) {
+    BACKUP.error = err.message;
+  } finally {
+    BACKUP.checking = false;
+    renderView();
+  }
+}
+
+async function backupCancel() {
+  const w = BACKUP.waiting;
+  BACKUP.waiting = null;
+  if (w) await api("/api/backup/forget", { id: w.id }, { quiet: true }).catch(() => null);
+}
+
+async function backupRestore() {
+  const w = BACKUP.waiting;
+  if (!w) return;
+  Object.assign(BACKUP, { restoring: true, error: null });
+  renderView();
+  try {
+    const done = await api("/api/backup/restore", { id: w.id });
+    try {
+      sessionStorage.setItem(BACKUP_DONE, JSON.stringify({ ...done, name: w.name }));
+      // back on this page once it's loaded again, to say how it went
+      sessionStorage.setItem("sp.view", JSON.stringify({ type: "settings", tab: "backup" }));
+    } catch { /* shown or not */ }
+    BACKUP.waiting = null;
+    location.reload();
+  } catch (err) {
+    Object.assign(BACKUP, { restoring: false, error: err.message });
+    renderView();
+  }
+}
+
+function backupDone() {
+  let done = null;
+  try {
+    done = JSON.parse(sessionStorage.getItem(BACKUP_DONE) || "null");
+    sessionStorage.removeItem(BACKUP_DONE);
+  } catch { /* nothing to say */ }
+  if (done) BACKUP.done = done;
+  return BACKUP.done || null;
+}
+
+function backupSection() {
+  const done = backupDone();
+  const w = BACKUP.waiting;
+  const picker = el("input", {
+    type: "file", accept: ".zip,application/zip", hidden: true, id: "backup-file",
+    onchange: (e) => backupChosen(e.target),
+  });
+  return el("section", { id: "backup" },
+    el("h2", {}, "Backup"),
+    el("p", { class: "help" },
+      "A backup is one file with Station Player's settings: your music folders and playlists, radio stations, ",
+      "alarms and how it plays and looks, with My playlists and the stations' logos. Not the music itself, ",
+      "recordings or the play log. Keep one somewhere safe, or restore it on another computer to move there."),
+    el("div", { class: "checks" },
+      el("label", { class: "check" },
+        el("input", {
+          type: "checkbox", id: "backup-passwords", checked: BACKUP.passwords || null,
+          onchange: (e) => { BACKUP.passwords = e.target.checked; renderView(); $("#backup-passwords")?.focus(); },
+        }),
+        el("span", {}, "Include passwords (the phone remote's link; left out otherwise, so you'd pair your phone again on another computer)"))),
+    BACKUP.passwords ? el("p", { class: "help warn", id: "backup-passwords-warning" },
+      "Anyone with this backup could use the phone remote's link in it: keep it somewhere safe.") : null,
+    el("div", { class: "form-row" },
+      el("a", { class: "btn", id: "backup-download", download: true,
+        href: BACKUP.passwords ? "/api/backup?passwords=1" : "/api/backup" }, ...iconLabel("download", "Download a backup")),
+      el("button", {
+        type: "button", class: "btn", id: "backup-choose", disabled: BACKUP.checking || BACKUP.restoring || null,
+        onclick: () => picker.click(),
+      }, BACKUP.checking ? "Checking it…" : "Restore from a backup…"),
+      picker),
+    el("div", { "aria-live": "polite" },
+      w ? el("div", { class: "backup-waiting", id: "backup-waiting" },
+        el("p", {}, el("strong", {}, w.name || "This backup"),
+          w.created && w.version ? ` was made ${backupWhen(w.created)} by Station Player ${w.version}.` : "."),
+        el("p", { id: "backup-contents" }, backupHas(w)),
+        el("p", { class: "warn" },
+          "Restoring replaces Station Player's settings, My playlists and logos with the backup's. ",
+          "What's here now is saved first, as a backup in Station Player's backups folder, so you can go back."),
+        el("div", { class: "form-row" },
+          el("button", {
+            type: "button", class: "btn danger", id: "backup-restore", disabled: BACKUP.restoring || null,
+            onclick: backupRestore,
+          }, BACKUP.restoring ? "Restoring…" : "Restore"),
+          el("button", {
+            type: "button", class: "btn ghost", id: "backup-cancel", disabled: BACKUP.restoring || null,
+            onclick: async () => { await backupCancel(); renderView(); },
+          }, "Cancel"))) : null),
+    done ? el("div", { class: "backup-done", role: "status", id: "backup-done" },
+      el("p", {}, `Restored${done.name ? ` from ${done.name}` : ""}. What was here before is saved as a backup:`),
+      el("p", {}, el("code", { id: "backup-saved" }, done.saved)),
+      (done.notes || []).map((line) => el("p", { class: "note backup-note" }, line))) : null,
+    BACKUP.error ? el("p", { class: "form-msg error", role: "alert", id: "backup-error" }, BACKUP.error) : null);
+}
 
 function openSettingsTab(id) {
   S.view = { type: "settings", tab: id };
