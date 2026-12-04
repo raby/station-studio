@@ -148,6 +148,8 @@
   </div>
   <p class="help small">A backup goes to your Downloads folder.</p>
 
+  <!-- always here, so what's in a backup is read out as it appears -->
+  <div aria-live="polite">
   {#if waiting}
     <div class="waiting" data-testid="backup-waiting">
       <p>
@@ -196,6 +198,7 @@
       </div>
     </div>
   {/if}
+  </div>
 
   {#if done}
     <div class="done" role="status" data-testid="backup-done">

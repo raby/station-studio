@@ -64,9 +64,13 @@ def get_database_file() -> Path:
         raise HTTPException(400, str(exc))
 
 
-def _forget(upload_id: str | None = None) -> None:
-    """Remove the waiting upload `upload_id` (all of them when None)."""
+def _forget(upload_id: str | None = None, *, unless_restoring: bool = False) -> None:
+    """Remove the waiting upload `upload_id` (all of them when None).
+    `unless_restoring`: 409 instead, while one's restored (it may be the
+    one being restored), checked under the lock restoring starts under."""
     with _lock:
+        if unless_restoring and RESTORING.is_set():
+            raise HTTPException(409, BEING_RESTORED)
         ids = list(_waiting) if upload_id is None else [upload_id]
         gone = [_waiting.pop(i) for i in ids if i in _waiting]
     for path in gone:
@@ -86,15 +90,9 @@ def download_backup(database: Path = Depends(get_database_file)) -> FileResponse
                         background=BackgroundTask(shutil.rmtree, work, ignore_errors=True))
 
 
-def _not_while_restoring() -> None:
-    if RESTORING.is_set():  # the one waiting may be the one being restored
-        raise HTTPException(409, BEING_RESTORED)
-
-
 @router.post("/api/backup/inspect")
 def inspect_backup(file: UploadFile = File(...)) -> dict:
-    _not_while_restoring()
-    _forget()  # one waits at a time
+    _forget(unless_restoring=True)  # one waits at a time
     work = Path(tempfile.mkdtemp(prefix="station-studio-restore-"))
     upload = work / "upload"
     try:
@@ -115,8 +113,7 @@ def inspect_backup(file: UploadFile = File(...)) -> dict:
 
 @router.delete("/api/backup/inspect/{upload_id}")
 def forget_backup(upload_id: str) -> dict:
-    _not_while_restoring()
-    _forget(upload_id)
+    _forget(upload_id, unless_restoring=True)
     return {"ok": True}
 
 

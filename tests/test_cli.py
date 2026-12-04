@@ -760,6 +760,35 @@ def test_restore_subcommand_waits_for_a_running_studio(
     assert "Station Studio is running: restore in its Settings › Backup, or quit it" in result.output
 
 
+def test_restore_subcommand_checks_again_once_its_asked(
+    runner: CliRunner, cli_home_with_station_and_pool: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """Station Studio started while it waited for an answer: not then either."""
+    import json
+    import sqlite3
+    from datetime import datetime, timedelta
+
+    import click
+
+    target = tmp_path / "bk.zip"
+    assert runner.invoke(main, ["backup", "--output", str(target)]).exit_code == 0
+    database = cli_home_with_station_and_pool / "station_studio.db"
+
+    def started_meanwhile(*args, **kwargs):
+        until = (datetime.now().astimezone() + timedelta(seconds=60)).isoformat()
+        con = sqlite3.connect(database)
+        con.execute("INSERT OR REPLACE INTO config(key, value) VALUES ('schedule_lease', ?)",
+                    (json.dumps({"by": "the app", "until": until}),))
+        con.commit()
+        con.close()
+        return True
+
+    monkeypatch.setattr(click, "confirm", started_meanwhile)
+    result = runner.invoke(main, ["restore", str(target)])
+    assert result.exit_code != 0 and "Station Studio is running" in result.output
+    assert not list((cli_home_with_station_and_pool / "backups").glob("before-restore-*.zip"))
+
+
 def test_restore_subcommand_says_what_isnt_a_backup(
     runner: CliRunner, isolated_cli_home: Path, tmp_path: Path
 ) -> None:

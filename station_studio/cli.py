@@ -687,8 +687,13 @@ def restore_cmd(ctx: click.Context, file: Path, yes: bool) -> None:
     click.echo(f"{file.name}{made}: {_summary(about)}.")
     for station in about.stations:
         click.echo(f"  {station['name']}")
+    if about.older:
+        click.echo("It's from an older Studio: it's updated as it's restored.")
     if not yes:
         click.confirm("Replace everything in Station Studio with this backup?", abort=True)
+    if backup.in_use(database):  # started while it asked
+        raise click.ClickException(
+            "Station Studio is running: restore in its Settings › Backup, or quit it and try again.")
     try:
         restored = backup.restore(file, database)
     except backup.BackupError as exc:
