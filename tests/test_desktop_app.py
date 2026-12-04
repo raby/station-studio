@@ -512,6 +512,28 @@ def test_reveal_shows_what_is_in_the_exports_folder_and_nothing_else(monkeypatch
     assert r.status_code == 500 and "Couldn't show it: There's no Files here" in r.json()["detail"]
 
 
+def test_reveal_shows_a_backup_studio_kept_too(monkeypatch, tmp_path):
+    """Settings › Backup shows where what was here before a restore went:
+    backups/ beside the database, and only that besides the exports."""
+    monkeypatch.setenv("STATION_STUDIO_EXPORT_DIR", str((tmp_path / "exports").resolve()))
+    monkeypatch.setenv("STATION_STUDIO_DB_URL", f"sqlite:///{tmp_path}/home/station_studio.db")
+    kept = tmp_path / "home" / "backups" / "before-restore-20261204-093000.zip"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"PK")
+    (tmp_path / "home" / "station_studio.db").write_bytes(b"")
+    shown = []
+    monkeypatch.setattr(desktop, "reveal", lambda path: shown.append(Path(path)))
+    client, desk, _ = make_app()
+    h = {desktop.API_HEADER: "1"}
+    assert client.post("/api/app/reveal", json={"path": str(kept)}, headers=h).json() == {"ok": True}
+    assert shown == [kept.resolve()]
+    r = client.post("/api/app/reveal", json={"path": str(tmp_path / "home" / "station_studio.db")}, headers=h)
+    assert r.status_code == 403  # the database itself: no
+    # A Studio whose database isn't a file has no backups folder: exports only.
+    monkeypatch.setenv("STATION_STUDIO_DB_URL", "sqlite:///:memory:")
+    assert client.post("/api/app/reveal", json={"path": str(kept)}, headers=h).status_code == 403
+
+
 def test_app_state_names_the_file_manager(monkeypatch):
     client, _, _ = make_app()
     assert client.get("/api/app").json()["file_manager"] in ("Finder", "File Explorer", "Files")

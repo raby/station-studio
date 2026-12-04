@@ -20,7 +20,7 @@ sampling strategies, REST API, and CLI commands.
   before every docs build.
 - :material-console: **[CLI](cli.md)** — auto-rendered from
   `station-studio --help`. Group help + every subcommand
-  (serve / import / seed / generate / export / backup) in
+  (serve / import / seed / generate / export / backup / restore) in
   one page; regenerated on every docs build.
 
 </div>

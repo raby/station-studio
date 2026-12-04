@@ -177,6 +177,21 @@ def save(db: Session, slug: str, schedule: Schedule, now: datetime) -> Schedule:
     return schedule
 
 
+def settle(db: Session, now: datetime) -> None:
+    """Every schedule's times already past count as dealt with: after a
+    restore (station_studio.backup), so the weeks a backup's schedules
+    didn't make since it was made aren't all made at once."""
+    with _runs_lock:
+        runs = _load(db, RUNS_KEY)
+        for slug, schedule in load_all(db).items():
+            if not schedule.on:
+                continue
+            entry = runs.get(slug) if isinstance(runs.get(slug), dict) else {}
+            entry["handled"] = last_due(schedule, now).isoformat()
+            runs[slug] = entry
+        _save(db, RUNS_KEY, runs)
+
+
 def forget(db: Session, slug: str) -> None:
     """A station deleted: its schedule and runs go with it."""
     with _runs_lock:

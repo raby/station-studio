@@ -27,6 +27,7 @@
   import StationServerSettings from '$lib/components/StationServerSettings.svelte';
   import EmailSettings from '$lib/components/EmailSettings.svelte';
   import PhoneSettings from '$lib/components/PhoneSettings.svelte';
+  import BackupSettings from '$lib/components/BackupSettings.svelte';
   import { getExportsFolder } from '$lib/api';
   import {
     APPEARANCES,
@@ -311,6 +312,7 @@
   <StationServerSettings {fetchFn} />
   <EmailSettings {fetchFn} />
   <PhoneSettings {fetchFn} />
+  <BackupSettings {fetchFn} fileManager={state?.file_manager ?? null} />
 </main>
 
 <style>

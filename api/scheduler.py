@@ -32,7 +32,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, sessionmaker
 from station_appkit import mail, ntfy
 
-from api.job_runner import JobStartConflict, JobStore
+from api.job_runner import JobsPaused, JobStartConflict, JobStore
 from engine import schedule as sched
 from engine import stationserver
 from engine import week_email, week_notify
@@ -120,6 +120,11 @@ class Scheduler:
         return [self.run(d.slug, due=d.at, missed=d.missed, seen=seen) for d in ready if not self._stop.is_set()]
 
     # ---- one run ------------------------------------------------------------------
+
+    def busy(self) -> bool:
+        """Any station's schedule under way (a restore waits for it)."""
+        with self._lock:
+            return bool(self._running)
 
     def running(self, slug: str) -> str | None:
         with self._lock:
@@ -241,6 +246,8 @@ class Scheduler:
                                     session_factory=self.session_factory, job_store=self.job_store)
         except JobStartConflict:
             raise Busy("A week was being generated for this station already, so this one wasn't.")
+        except JobsPaused as exc:  # Studio's being restored from a backup
+            raise Busy(str(exc))
         except HTTPException as exc:
             raise RunFailed(str(exc.detail))
         snap = self._wait(job_id)

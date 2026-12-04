@@ -674,32 +674,25 @@ def test_export_subcommand_rejects_output_and_to_disk_together(
     assert "mutually exclusive" in result.output
 
 
-def test_backup_subcommand_writes_tarball(
+def test_backup_subcommand_writes_a_backup(
     runner: CliRunner, cli_home_with_station_and_pool: Path
 ) -> None:
-    """`station-studio backup` tars the app-home → default
-    home/backups/station-studio-TS.tar.gz. The DB + bundled stations
-    are inside; the backups/ subdir itself is NOT (no recursion)."""
+    """`station-studio backup` writes the backup Settings › Backup
+    downloads (station_studio/backup.py) to home/backups/: the
+    database and what's in it."""
+    import json
+    import zipfile
+
     result = runner.invoke(main, ["backup"])
     assert result.exit_code == 0, result.output
 
-    backups_dir = cli_home_with_station_and_pool / "backups"
-    archives = list(backups_dir.glob("station-studio-*.tar.gz"))
+    archives = list((cli_home_with_station_and_pool / "backups").glob("station-studio-backup-*.zip"))
     assert len(archives) == 1, f"unexpected backup files: {archives}"
-
-    import tarfile
-    with tarfile.open(archives[0], "r:gz") as tar:
-        members = tar.getnames()
-    # The DB must be in the archive (the whole point of the backup).
-    assert any(m.endswith("station_studio.db") for m in members), members
-    # A bundled station from the seed should be there too.
-    assert any(
-        m.endswith("rebirth-classics.json") for m in members
-    ), members
-    # The backups/ subdir + its archive must NOT be in the tar
-    # (recursion safety from the _filter function).
-    leaked = [m for m in members if "backups" in m.split("/")]
-    assert not leaked, f"backups/ subtree leaked into archive: {leaked}"
+    with zipfile.ZipFile(archives[0]) as zf:
+        assert sorted(zf.namelist()) == ["station-studio-backup.json", "station_studio.db"]
+        manifest = json.loads(zf.read("station-studio-backup.json"))
+    assert any(s["slug"] == "cli-minimal" for s in manifest["stations"])
+    assert " station" in result.output and " songs" in result.output
 
 
 def test_backup_subcommand_respects_output_flag(
@@ -708,15 +701,61 @@ def test_backup_subcommand_respects_output_flag(
     """`--output PATH` overrides the default backups/ destination
     so users can land the archive on external media / a specific
     backup-rotation directory."""
-    target = tmp_path / "custom-backup.tar.gz"
+    target = tmp_path / "custom-backup.zip"
     result = runner.invoke(main, ["backup", "--output", str(target)])
     assert result.exit_code == 0, result.output
     assert target.is_file()
     # Default backups/ dir should NOT have a stray file in it.
     default_backups = isolated_cli_home / "backups"
     if default_backups.is_dir():
-        stray = list(default_backups.glob("station-studio-*.tar.gz"))
+        stray = list(default_backups.glob("station-studio-backup-*.zip"))
         assert not stray, f"default dir got an unexpected backup: {stray}"
+
+
+def test_restore_subcommand_puts_a_backup_back(
+    runner: CliRunner, cli_home_with_station_and_pool: Path, tmp_path: Path
+) -> None:
+    """`station-studio restore FILE` asks first (no: nothing changes),
+    then replaces what's here, saving it as a backup first."""
+    import sqlite3
+
+    target = tmp_path / "bk.zip"
+    assert runner.invoke(main, ["backup", "--output", str(target)]).exit_code == 0
+    database = cli_home_with_station_and_pool / "station_studio.db"
+    con = sqlite3.connect(database)
+    con.execute("DELETE FROM station WHERE slug = 'cli-minimal'")
+    con.commit()
+    con.close()
+
+    asked = runner.invoke(main, ["restore", str(target)], input="n\n")
+    assert asked.exit_code != 0 and "Replace everything in Station Studio" in asked.output
+    assert "cli-minimal" not in _slugs(database)  # not restored
+
+    result = runner.invoke(main, ["restore", str(target), "--yes"])
+    assert result.exit_code == 0, result.output
+    assert "cli-minimal" in _slugs(database)
+    assert "What was here before is saved in" in result.output
+    assert list((cli_home_with_station_and_pool / "backups").glob("before-restore-*.zip"))
+
+
+def test_restore_subcommand_says_what_isnt_a_backup(
+    runner: CliRunner, isolated_cli_home: Path, tmp_path: Path
+) -> None:
+    junk = tmp_path / "notes.txt"
+    junk.write_text("not a backup")
+    result = runner.invoke(main, ["restore", str(junk), "--yes"])
+    assert result.exit_code != 0
+    assert "That isn't a Station Studio backup" in result.output
+
+
+def _slugs(database: Path) -> set[str]:
+    import sqlite3
+
+    con = sqlite3.connect(database)
+    try:
+        return {r[0] for r in con.execute("SELECT slug FROM station")}
+    finally:
+        con.close()
 
 
 def test_help_now_lists_all_six_subcommands(
@@ -726,7 +765,7 @@ def test_help_now_lists_all_six_subcommands(
     them; regression catch for a future `@main.command` removal."""
     result = runner.invoke(main, ["--help"])
     assert result.exit_code == 0
-    for cmd in ("serve", "import", "seed", "generate", "export", "backup"):
+    for cmd in ("serve", "import", "seed", "generate", "export", "backup", "restore"):
         assert cmd in result.output, f"{cmd!r} missing from --help"
 
 
@@ -736,7 +775,7 @@ def test_no_stub_status_in_subcommand_help(runner: CliRunner) -> None:
     that became stale five commits later. Catch any future drift where
     a subcommand's help advertises an unfinished status it doesn't
     actually have."""
-    for cmd in ("import", "seed", "generate", "export", "backup", "serve"):
+    for cmd in ("import", "seed", "generate", "export", "backup", "restore", "serve"):
         result = runner.invoke(main, [cmd, "--help"])
         assert result.exit_code == 0, f"{cmd} --help exit code: {result.output}"
         assert "[Stub" not in result.output, (
@@ -774,7 +813,7 @@ def test_wrote_output_format_is_uniform(
 
     # backup → same shape
     r_bk = runner.invoke(
-        main, ["backup", "--output", str(tmp_path / "bk.tar.gz")]
+        main, ["backup", "--output", str(tmp_path / "bk.zip")]
     )
     assert r_bk.exit_code == 0
     assert "Wrote " in r_bk.output

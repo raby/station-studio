@@ -6,6 +6,21 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Backup: download a backup of everything in Studio (its
+  stations, their songs and weeks, schedules and settings) as one file,
+  and restore from one, on this computer or another. Restoring says
+  what's in the backup first, and saves what's here as a backup before
+  replacing it, so it can be undone. Your email password isn't in a
+  backup. `station-studio restore` does the same from a terminal.
+
+### Changed
+
+- `station-studio backup` writes the same backup as Settings › Backup (a
+  .zip of Studio's database, made safely while Studio runs), in place of
+  a .tar.gz of the whole data folder.
+
 ## [1.30.0] - 2026-12-02
 
 Scheduled weeks can now email you the week, and tell your phone how it went.

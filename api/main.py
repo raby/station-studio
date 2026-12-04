@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from api.guard import Guard
 from api.routers import (
-    editor, email_settings, phone_settings, stations, sources, generate, jobs, meta, rules, schedule, stationserver, week_changes,
+    backup, editor, email_settings, phone_settings, stations, sources, generate, jobs, meta, rules, schedule, stationserver, week_changes,
 )
 from engine.database import make_engine, make_sessionmaker
 from engine.models import Base, Station
@@ -205,6 +205,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# While Studio's restored from a backup, other changes wait (409).
+app.add_middleware(backup.WhileRestoring)
+
 # Outermost, so nothing answers before it: only this computer's own
 # address (DNS rebinding), and changes only from Studio's own pages
 # (other websites). api/guard.py explains both.
@@ -221,6 +224,7 @@ app.include_router(stationserver.router)
 app.include_router(schedule.router)
 app.include_router(email_settings.router)
 app.include_router(phone_settings.router)
+app.include_router(backup.router)
 app.include_router(week_changes.router)
 
 

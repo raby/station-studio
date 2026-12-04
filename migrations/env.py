@@ -70,8 +70,30 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _migrate(connection, sqlite: bool) -> None:
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        # SQLite rejects most ALTER TABLE flavours (drop column, alter
+        # type, etc). Batch mode wraps each ALTER in a rename+rebuild
+        # transaction. Critical for any future migration that isn't
+        # purely additive (§16.4 trace versioning will need this; so
+        # might #5 excluded-candidates per §17).
+        render_as_batch=sqlite,
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
 def run_migrations_online() -> None:
     """Run migrations against a live DB connection."""
+    given = config.attributes.get("connection")
+    if given is not None:
+        # A connection handed in (station_studio.backup, updating a
+        # backup's database): that database, whatever
+        # STATION_STUDIO_DB_URL says, as that's the running Studio's.
+        _migrate(given, given.dialect.name == "sqlite")
+        return
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
@@ -79,19 +101,7 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            # SQLite rejects most ALTER TABLE flavours (drop column, alter
-            # type, etc). Batch mode wraps each ALTER in a rename+rebuild
-            # transaction. Critical for any future migration that isn't
-            # purely additive (§16.4 trace versioning will need this; so
-            # might #5 excluded-candidates per §17).
-            render_as_batch=DB_URL.startswith("sqlite"),
-        )
-
-        with context.begin_transaction():
-            context.run_migrations()
+        _migrate(connection, DB_URL.startswith("sqlite"))
 
 
 if context.is_offline_mode():
