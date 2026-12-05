@@ -6,6 +6,10 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-05
+
+Back up everything in Studio as one file, and restore it here or on another computer.
+
 ### Added
 
 - Settings › Backup: download a backup of everything in Studio (its
