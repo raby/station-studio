@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from station_server import __version__
+from station_server.config import without_password
 from station_server.httperrors import urlopen
 from station_server.stream import PortInUse, StreamServer
 
@@ -524,15 +525,16 @@ def sender_from_url(url: str, info: StreamInfo, password: str | None = None):
     """
     parsed = urllib.parse.urlsplit(url)
     scheme = parsed.scheme.lower()
+    shown = without_password(url)  # what a message says: not the password written in it
     if scheme == "serve":
         if not parsed.port:
-            raise ValueError(f"{url}: give the port to stream on, e.g. serve://:8000")
+            raise ValueError(f"{shown}: give the port to stream on, e.g. serve://:8000")
         most = int(urllib.parse.parse_qs(parsed.query).get("max", ["20"])[0])
         return ServeSender(parsed.port, info, most=most, host=parsed.hostname or "")
     if scheme not in ("shoutcast", "icecast"):
         return FileSender(Path(url))
     if not parsed.hostname or not parsed.port:
-        raise ValueError(f"{url}: give the server as host:port")
+        raise ValueError(f"{shown}: give the server as host:port")
     secret = password or urllib.parse.unquote(parsed.password or "")
     if not secret:
         raise ValueError("No password: put it in the URL, or use --password / $STATION_SERVER_PASSWORD")
@@ -542,6 +544,6 @@ def sender_from_url(url: str, info: StreamInfo, password: str | None = None):
         return ShoutcastSender(parsed.hostname, parsed.port, secret, info, sid=sid)
     mount = parsed.path.strip()
     if mount in ("", "/"):
-        raise ValueError(f"{url}: give the Icecast mount, e.g. icecast://host:8000/radio")
+        raise ValueError(f"{shown}: give the Icecast mount, e.g. icecast://host:8000/radio")
     user = urllib.parse.unquote(parsed.username or "") or "source"
     return IcecastSender(parsed.hostname, parsed.port, mount, secret, info, user=user)

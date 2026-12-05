@@ -105,6 +105,16 @@ def test_a_station_uses_its_saved_password_and_isnt_disturbed_on_air(tmp_path, i
     assert app.diagnose_server({"server": addr, "password": "nope"})["ok"] is False
 
 
+def test_a_password_written_into_the_saved_address_is_used_too(tmp_path, icecast):
+    """The page is shown the address without it (Station.to_json): Test
+    connection still has it."""
+    app = ServerApp(ConfigStore(tmp_path))
+    st = app.save_station({"name": "Rebirth Radio", "server": f"icecast://source:hackme@127.0.0.1:{icecast.port}/radio"})
+    shown = app.state()["stations"][0]["station"]["server"]
+    assert shown == f"icecast://source@127.0.0.1:{icecast.port}/radio"
+    assert ("Password", "ok") in names(app.diagnose_server({"server": shown, "id": st.id}))
+
+
 def test_the_saved_password_only_goes_to_its_own_server(tmp_path, icecast):
     app = ServerApp(ConfigStore(tmp_path))
     addr = f"icecast://127.0.0.1:{icecast.port}/radio"

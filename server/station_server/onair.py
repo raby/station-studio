@@ -36,9 +36,9 @@ from station_server.audio import FfmpegMissing, find_ffmpeg, has_mp3_encoder
 from station_server.awake import KeepAwake
 from station_server.channel import Channel, NowPlaying
 from station_server import netcheck, upnp
-from station_server.config import (Config, ConfigStore, Station, clean_alerts, clean_appearance, clean_port, clean_station,
-                                   newest_week,
-                                   same_server, serve_max, serve_port, with_serve_max)
+from station_server.config import (Config, ConfigStore, Station, address_password, clean_alerts, clean_appearance,
+                                   clean_port, clean_station, newest_week, same_server, serve_max, serve_port,
+                                   with_serve_max)
 from station_server.desktop import Login, bundled
 from station_server.listen import Listeners, Tap
 from station_server.live import LiveInput, LiveSource, lan_addresses, port_free
@@ -1275,9 +1275,10 @@ class ServerApp:
         # to whatever address is typed in its place.
         if existing and also:
             if same_server(addr, existing.also_server):
-                saved = existing.also_password
+                saved = existing.also_password or address_password(existing.also_server)
         elif existing and same_server(addr, existing.test_server if test else existing.server):
-            saved = (existing.test_password or existing.password) if test else existing.password
+            saved = (existing.test_password or existing.password or address_password(existing.test_server)) if test \
+                else (existing.password or address_password(existing.server))
         typed = bool(password)
         password = password or saved or ""
         runner = self.runners.get(sid) if sid else None
