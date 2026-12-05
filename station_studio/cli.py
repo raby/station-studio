@@ -624,10 +624,14 @@ def export_cmd(
         "$STATION_STUDIO_HOME/backups/station-studio-backup-YYYYMMDD-HHMMSS.zip"
     ),
 )
+@click.option(
+    "--passwords", is_flag=True,
+    help="Include the email password (left out otherwise): keep the backup somewhere safe.",
+)
 @click.pass_context
-def backup_cmd(ctx: click.Context, output: Path | None) -> None:
+def backup_cmd(ctx: click.Context, output: Path | None, passwords: bool) -> None:
     """station_studio/backup.py has what's in a backup (everything is
-    in the database; the email password is left out)."""
+    in the database; the email password is left out unless --passwords)."""
     _bootstrap()
 
     import datetime as _dt
@@ -641,13 +645,15 @@ def backup_cmd(ctx: click.Context, output: Path | None) -> None:
             output = backup.backups_folder(database) / f"station-studio-backup-{stamp}.zip"
         else:
             output = output.expanduser().resolve()
-        about = backup.make(database, output)
+        about = backup.make(database, output, password=passwords)
     except backup.BackupError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(f"Wrote {output} ({output.stat().st_size:,} bytes): {_summary(about)}")
     if about.email_password:
-        click.echo("Your email password isn't in it: enter it again in Settings › Email after "
-                   "restoring on another computer.")
+        click.echo("Your email password isn't in it (--passwords includes it): enter it again in "
+                   "Settings › Email after restoring on another computer.")
+    if about.passwords:
+        click.echo("Your email password is in it: keep it somewhere safe.")
 
 
 def _summary(about) -> str:

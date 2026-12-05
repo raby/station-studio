@@ -12,8 +12,9 @@ this project uses semantic versioning.
   stations, their songs and weeks, schedules and settings) as one file,
   and restore from one, on this computer or another. Restoring says
   what's in the backup first, and saves what's here as a backup before
-  replacing it, so it can be undone. Your email password isn't in a
-  backup. `station-studio restore` does the same from a terminal.
+  replacing it, so it can be undone. Your email password is left out
+  unless you tick Include passwords (`--passwords` from a terminal).
+  `station-studio restore` does the same from a terminal.
 
 ### Changed
 
