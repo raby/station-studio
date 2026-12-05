@@ -133,11 +133,14 @@
     Include passwords
     <span class="muted">(your email password; left out otherwise, so you'd enter it again on another computer)</span>
   </label>
-  {#if passwords}
-    <p class="warn small" data-testid="backup-passwords-warning">
-      Anyone with this backup can read the password in it: keep it somewhere safe.
-    </p>
-  {/if}
+  <!-- always here, so the warning's read out as it appears -->
+  <div aria-live="polite">
+    {#if passwords}
+      <p class="warn small" data-testid="backup-passwords-warning">
+        Anyone with this backup can read your email password in it: keep it somewhere safe.
+      </p>
+    {/if}
+  </div>
 
   <div class="actions">
     <a class="btn" href={backupUrl(passwords)} download data-testid="backup-download">Download a backup</a>

@@ -62,7 +62,9 @@ describe('Settings › Backup', () => {
     expect(queryByTestId('backup-passwords-warning')).toBeNull();
     await fireEvent.click(tick);
     expect(getByTestId('backup-download').getAttribute('href')).toBe('/api/backup?passwords=true');
-    expect(getByTestId('backup-passwords-warning')).toHaveTextContent('keep it somewhere safe');
+    const warning = getByTestId('backup-passwords-warning');
+    expect(warning).toHaveTextContent('Anyone with this backup can read your email password in it');
+    expect(warning.parentElement?.getAttribute('aria-live')).toBe('polite'); // read out as it appears
     await fireEvent.click(tick);
     expect(getByTestId('backup-download').getAttribute('href')).toBe('/api/backup');
   });
