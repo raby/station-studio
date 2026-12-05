@@ -22,6 +22,7 @@ import re
 import socket
 import socketserver
 import sys
+import tempfile
 import threading
 import time
 from datetime import date
@@ -32,6 +33,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from station_player.setup import Picker, PickerBusy, PickerFailed, PickerUnavailable
 
+from station_appkit import backup as kit
 from station_appkit import changelog
 
 from station_server import __version__
@@ -196,6 +198,8 @@ def make_handler(app: ServerApp, picker: Picker, quit, remote: bool = False,
                 return self._send(app.diagnostics().encode("utf-8"), "text/plain; charset=utf-8")
             if path == "/api/whatsnew":  # Help › What's new
                 return self._json({"releases": whats_new()})
+            if path == "/api/backup":  # Settings › Backup (backup.py)
+                return self._download_backup(parse_qs(url.query))
             if path == "/api/qr.svg":  # a link for a phone to scan (Settings › Internet)
                 from station_player.qr import svg
                 text = parse_qs(url.query).get("text", [""])[0][:300]
@@ -234,6 +238,82 @@ def make_handler(app: ServerApp, picker: Picker, quit, remote: bool = False,
             if ctype is None:
                 return self._error(HTTPStatus.NOT_FOUND, "Not found")
             return self._send(target.read_bytes(), ctype)
+
+        # ---- Settings › Backup (backup.py) ---------------------------------
+
+        def _download_backup(self, query: dict):
+            """A backup, to save: on the station's computer only (its
+            passwords, when asked for, aren't for phone access), and not
+            for another website's asking."""
+            from station_server import backup
+
+            if remote or self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                return self._error(HTTPStatus.FORBIDDEN, "A backup can only be made on the station's computer")
+            passwords = query.get("passwords", [""])[0] in ("1", "true")
+            try:
+                body = backup.make(app, passwords=passwords)
+            except (kit.BackupError, OSError) as exc:
+                return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+            name = kit.file_name(backup.APP)
+            return self._send(body, "application/zip", extra={
+                "Content-Disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}",
+            })
+
+        def _inspect_backup(self):
+            """A backup uploaded (the file itself as the body): what's in
+            it, checked through, waiting to be restored."""
+            from station_server import backup
+
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 < length <= backup.MAX_BYTES:
+                return self._error(HTTPStatus.BAD_REQUEST, "That's too big to be a Station Server backup"
+                                   if length > 0 else "Choose a backup to restore")
+            name = parse_qs(urlparse(self.path).query).get("name", [None])[0]
+            with tempfile.TemporaryDirectory(prefix="station-server-restore-", ignore_cleanup_errors=True) as work:
+                upload = Path(work) / "upload"
+                with open(upload, "wb") as out:
+                    remaining = length
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(1 << 20, remaining))
+                        if not chunk:
+                            return self._error(HTTPStatus.BAD_REQUEST, "The backup didn't all arrive: try again")
+                        out.write(chunk)
+                        remaining -= len(chunk)
+                try:
+                    contents = backup.read(upload)
+                except kit.BackupError as exc:
+                    return self._error(HTTPStatus.BAD_REQUEST, str(exc))
+            try:
+                upload_id = app.backup_waiting.put(contents)
+            except kit.BackupError as exc:  # one's being restored
+                return self._error(HTTPStatus.CONFLICT, str(exc))
+            return self._json({"id": upload_id, **backup.what(contents, name)})
+
+        def _backup(self, path: str, data: dict):
+            from station_server import backup
+
+            upload_id = str(data.get("id") or "")
+            try:
+                if path == "/api/backup/forget":
+                    app.backup_waiting.forget(upload_id)
+                    return self._json({"ok": True})
+                if path != "/api/backup/restore":
+                    return self._error(HTTPStatus.NOT_FOUND, "Not found")
+                contents = app.backup_waiting.take(upload_id)
+            except kit.BackupError as exc:
+                return self._error(HTTPStatus.CONFLICT, str(exc))
+            restored = False
+            try:
+                result = backup.restore(app, contents)
+                restored = True
+            except kit.BackupError as exc:  # a station's on air, say: nothing changed
+                return self._error(HTTPStatus.CONFLICT, str(exc))
+            finally:
+                app.backup_waiting.release(restored)
+            return self._json({"about": backup.what(contents), **result})
 
         def _listen(self, sid: str):
             """The broadcast as it goes out, for as long as the page plays it."""
@@ -278,8 +358,12 @@ def make_handler(app: ServerApp, picker: Picker, quit, remote: bool = False,
                 m = _STATION_RE.match(path)
                 if not m or m.group(2) not in _REMOTE_ACTIONS:
                     return self._error(HTTPStatus.FORBIDDEN, "That can only be done on the station's computer")
+            if path == "/api/backup/inspect":
+                return self._inspect_backup()
             try:
                 data = self._body()
+                if path.startswith("/api/backup/"):
+                    return self._backup(path, data)
                 return self._post(path, data)
             except KeyError:
                 return self._error(HTTPStatus.NOT_FOUND, "No such station")

@@ -12,15 +12,18 @@ station is on air the computer is kept from sleeping.
 """
 from __future__ import annotations
 
+import json
 import logging
 import random
 import re
+import shutil
 import socket
 import threading
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from station_appkit import backup as kit
 from station_appkit import macmove
 from station_appkit import report as problem_report
 from station_player.library import AUDIO_EXTENSIONS, Track
@@ -803,6 +806,9 @@ class ServerApp:
         self.alerts = alerts.Watcher(self)
         self._stopped = threading.Event()
         self._watching = False
+        # Settings › Backup: the backup chosen to restore; while one's restored, nothing else changes.
+        self.backup_waiting = kit.Waiting()
+        self._restoring = threading.Lock()
         self.latest: str | None = None  # the newest release, once looked up
 
     def _new_runner(self, st: Station) -> StationRunner:
@@ -825,8 +831,109 @@ class ServerApp:
             self._watching = True
             threading.Thread(target=self.alerts.run, args=(self._stopped,), name="alerts", daemon=True).start()
 
+    # ---- Settings › Backup (backup.py) ------------------------------------
+
+    def _not_restoring(self) -> None:
+        if self._restoring.locked():
+            raise ValueError("Station Server is being restored from a backup: try again in a moment")
+
+    def check_restorable(self) -> None:
+        """A restore needs every station off air (and leaves them off)."""
+        on = [r.station.name for r in self.runners.values() if r.state in ("starting", "on", "waiting")]
+        if on:
+            raise kit.BackupError(f"Take every station off air first: {', '.join(on)} "
+                                  f"{'is' if len(on) == 1 else 'are'} on air.")
+
+    def restore_settings(self, data: dict, weeks_state: bytes | None, weeks: dict[str, bytes],
+                         logos: dict[str, bytes]) -> list[str]:
+        """The backup's settings, logos and Station Studio's weeks in place
+        of these (backup.py), every station off air, without a restart:
+        the stations made anew, phone access, Station Studio's link, the
+        website feed and DuckDNS started or stopped to match. Anything to
+        tell the person, in words."""
+        from station_server import backup
+        from station_server.config import needs_passwords
+
+        if not self._restoring.acquire(blocking=False):
+            raise kit.BackupError("A backup is being restored already.")
+        try:
+            self.check_restorable()
+            notes: list[str] = []
+            data = backup.keep_ours(data, self.config)
+            for st in data.get("stations") or []:
+                if isinstance(st, dict):
+                    st["on_air"] = False  # put back on air by hand, when ready
+            if data.get("remote") and not data.get("remote_password"):
+                data["remote"] = False
+                notes.append("Phone access is off: set its password in Settings › Phone access to turn it on again.")
+            if data.get("feed") and not data.get("feed_token"):
+                data["feed"] = False
+                notes.append("The website feed is off: give the GitHub token again in Settings › Website.")
+            if data.get("duckdns_name") and not data.get("duckdns_token"):
+                notes.append("Give the DuckDNS token again in Settings › Internet: this backup left it out.")
+            if data.get("studio_link") and not data.get("studio_code"):
+                from station_server.studiolink import new_code
+                data["studio_code"] = new_code()
+                notes.append("Station Studio's link has a new code: link Station Studio again with it "
+                             "(Settings › Station Studio).")
+            alerts = data.get("alerts") if isinstance(data.get("alerts"), dict) else {}
+            if alerts.get("smtp_user") and not alerts.get("smtp_password"):
+                notes.append("Enter the alert email's password again in Settings › Alerts: this backup left it out.")
+            for name, image in logos.items():
+                try:
+                    self.logos.save(image)  # named by what's in it: the name it had
+                except ValueError:
+                    logger.warning("A logo in the backup isn't a picture, so it was left out: %s", name)
+            self._put_weeks(weeks, weeks_state)
+            # (written as its owner's alone, as mkstemp makes it: it holds the source passwords)
+            kit.write_file(self.store.path, json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"))
+            old = self.runners
+            cfg = self.store.reload()
+            self.store.save()  # as Station Server writes it
+            for runner in old.values():
+                runner.stop()
+            self.runners = {st.id: self._new_runner(st) for st in cfg.stations}
+            missing = [st.name for st in cfg.stations if needs_passwords(st)]
+            if missing:
+                notes.append(f"Enter the passwords again for {', '.join(missing)} (Edit › Server and "
+                             "Edit › Live shows): this backup left them out.")
+            gone = [st.name for st in cfg.stations if st.playlist and not Path(st.playlist).expanduser().exists()]
+            if gone:
+                notes.append(f"The playlist for {', '.join(gone)} isn't on this computer: choose it in "
+                             "Edit › Station.")
+            notes.extend(self.store.warnings)
+        finally:
+            self._restoring.release()
+        for part in (self.remote, self.studio, self.feed):
+            if part is not None:
+                part.apply()
+        self.duckdns.apply()
+        return notes
+
+    def _put_weeks(self, weeks: dict[str, bytes], state: bytes | None) -> None:
+        """Station Studio's weeks from a backup in place of these: written
+        beside, then swapped in, so a failure part way leaves these."""
+        home = self.store.home
+        folder, fresh, old = home / "weeks", home / ".weeks-restoring", home / ".weeks-before"
+        for leftover in (fresh, old):
+            shutil.rmtree(leftover, ignore_errors=True)
+        for name, blob in weeks.items():
+            kit.write_file(fresh / name, blob)
+        if folder.exists():
+            folder.replace(old)
+        if fresh.exists():
+            fresh.replace(folder)
+        shutil.rmtree(old, ignore_errors=True)
+        path = home / "weeks.json"
+        if state is None:
+            path.unlink(missing_ok=True)
+        else:
+            kit.write_file(path, state)
+        self.weeks = WeekPicker(path)
+
     def save_settings(self, data: dict) -> None:
         """Settings › the app's own settings (not a station's)."""
+        self._not_restoring()
         cfg = self.config
         # Checked before anything changes, so a bad one changes nothing.
         appearance = clean_appearance(data["appearance"]) if "appearance" in data else cfg.appearance
@@ -1039,6 +1146,7 @@ class ServerApp:
     def save_station(self, data: dict, sid: str | None = None) -> Station:
         """Add a station, or change one (taking effect the next time it goes
         on air; the page offers to restart it)."""
+        self._not_restoring()
         existing = self.config.station(sid) if sid else None
         if sid and existing is None:
             raise KeyError(sid)
@@ -1069,6 +1177,7 @@ class ServerApp:
         """Edit › Station › Logo: a picture (PNG, JPEG, GIF or WebP, up to
         256 KB), or None for no logo. It shows at once on the station's
         stream page, and in the feed when it's next published."""
+        self._not_restoring()
         st = self._runner(sid).station
         st.logo = self.logos.save(image) if image else ""
         self.store.save()
@@ -1077,6 +1186,7 @@ class ServerApp:
             self.feed.publish_station(st.name)
 
     def delete_station(self, sid: str) -> None:
+        self._not_restoring()
         runner = self._runner(sid)
         runner.stop()
         self.config.stations = [s for s in self.config.stations if s.id != sid]
@@ -1089,6 +1199,7 @@ class ServerApp:
         """On or off air; `rehearse` goes on air to the test stream instead
         (not remembered at restart, not in the play log, no alerts). Going
         live from a rehearsal switches over."""
+        self._not_restoring()
         runner = self._runner(sid)
         if on:
             if rehearse and not runner.station.test_server:
