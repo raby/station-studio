@@ -118,9 +118,12 @@ class Station:
 _FIELDS = {f.name for f in fields(Station)}
 
 
-def clean_station(data: dict, existing: Station | None = None) -> Station:
+def clean_station(data: dict, existing: Station | None = None, *, passwords_needed: bool = True) -> Station:
     """A Station from settings or the page, with every field checked.
-    Raises ValueError with a message for the page."""
+    Raises ValueError with a message for the page. Not `passwords_needed`
+    (reading the settings file, which a backup without its passwords may
+    have been restored into: backup.py): a station whose passwords are
+    missing is kept, to have them entered, rather than left out."""
     st = Station(**asdict(existing)) if existing else Station()
     for key, value in data.items():
         if key not in _FIELDS or key == "id":
@@ -169,10 +172,11 @@ def clean_station(data: dict, existing: Station | None = None) -> Station:
         raise ValueError("The live shows port is a number, like 8010") from None
     if not 1024 <= st.live_port <= 65534:
         raise ValueError("The live shows port is between 1024 and 65534")
-    st.presenters = _clean_presenters(st.presenters, existing.presenters if existing else [])
-    if st.live and not st.live_password and not st.presenters:
+    st.presenters = _clean_presenters(st.presenters, existing.presenters if existing else [],
+                                      passwords_needed=passwords_needed)
+    if st.live and not st.live_password and not st.presenters and passwords_needed:
         raise ValueError("Set a password for presenters going live, or add presenters with their own")
-    passwords = [p["password"] for p in st.presenters] + ([st.live_password] if st.live_password else [])
+    passwords = [p["password"] for p in st.presenters if p["password"]] + ([st.live_password] if st.live_password else [])
     if len(set(passwords)) != len(passwords):
         raise ValueError("Each presenter needs a different password (and different from the shared one)")
     st.public = bool(st.public)
@@ -196,7 +200,7 @@ def clean_station(data: dict, existing: Station | None = None) -> Station:
             raise ValueError("The second server is a SHOUTcast or Icecast server")
         if same_server(st.also_server, st.server) or same_server(st.also_server, st.test_server):
             raise ValueError("The second server must be a different stream from the live one and the test one")
-        if not st.also_password:
+        if not st.also_password and passwords_needed:
             raise ValueError("Enter the second server's source password")
     st.id = existing.id if existing else (str(data.get("id") or "") or uuid.uuid4().hex[:10])
     return st
@@ -251,7 +255,44 @@ def _check_serve(addr: str, st: Station) -> None:
         raise ValueError("Allow between 1 and 500 listeners")
 
 
-def _clean_presenters(given, before: list[dict]) -> list[dict]:
+def address_password(addr: str) -> str:
+    """The password written into a server's address, if it has one
+    (icecast://source:secret@host/mount: senders.sender_from_url uses it
+    when the station's own password is blank)."""
+    try:
+        return urllib.parse.unquote(urllib.parse.urlsplit(addr or "").password or "")
+    except ValueError:
+        return ""
+
+
+def without_password(addr: str) -> str:
+    """A server's address without a password written into it (the user
+    name stays): for a backup that leaves the passwords out."""
+    try:
+        parts = urllib.parse.urlsplit(addr or "")
+        if not parts.password:
+            return addr
+        host = parts.netloc.rpartition("@")[2]
+        user = parts.netloc.rpartition("@")[0].partition(":")[0]
+        return urllib.parse.urlunsplit(parts._replace(netloc=f"{user}@{host}" if user else host))
+    except ValueError:
+        return addr
+
+
+def needs_passwords(st: Station) -> bool:
+    """Whether a station is missing a password it needs to go on air (or
+    live): restored from a backup that left them out (backup.py)."""
+    def needs_source(addr: str, *passwords: str) -> bool:
+        return bool(addr) and not addr.lower().startswith("serve://") \
+            and not any(passwords) and not address_password(addr)
+    return needs_source(st.server, st.password) \
+        or needs_source(st.test_server, st.test_password, st.password) \
+        or (bool(st.also_server) and not st.also_password and not address_password(st.also_server)) \
+        or (st.live and not st.live_password and not st.presenters) \
+        or any(not p["password"] for p in st.presenters)
+
+
+def _clean_presenters(given, before: list[dict], *, passwords_needed: bool = True) -> list[dict]:
     """Presenters from the page: a blank password keeps the one they had."""
     if not isinstance(given, list):
         raise ValueError("Presenters must be a list")
@@ -266,7 +307,7 @@ def _clean_presenters(given, before: list[dict]) -> list[dict]:
             continue  # an empty row
         if not name:
             raise ValueError("Give each presenter a name")
-        if not password:
+        if not password and passwords_needed:
             raise ValueError(f"Give presenter {name} a password")
         out.append({"id": str(p.get("id") or "") or uuid.uuid4().hex[:8], "name": name, "password": password})
     return out
@@ -411,6 +452,9 @@ class ConfigStore:
             logger.warning(message)
             self.warnings.append(message)
             return Config()
+        return self._parse(data)
+
+    def _parse(self, data: dict) -> Config:
         cfg = Config(open_window=bool(data.get("open_window", True)),
                      check_updates=bool(data.get("check_updates", True)),
                      remote=bool(data.get("remote", False)),
@@ -435,33 +479,50 @@ class ConfigStore:
             if not isinstance(raw, dict):
                 continue
             try:
-                cfg.stations.append(clean_station(raw))
+                cfg.stations.append(clean_station(raw, passwords_needed=False))
             except ValueError as exc:
                 self.warnings.append(f"A station in the settings was left out: {exc}")
         return cfg
 
+    def replace(self, data: dict) -> Config:
+        """Settings from a backup (backup.py) in place of these, read as
+        config.json would be, and saved. Done in memory rather than by
+        writing the file and reading it back, so a save from elsewhere in
+        between (the internet check finishing, say) can't put the old ones
+        back."""
+        self.warnings = []
+        cfg = self._parse(data)
+        with self._lock:
+            self.config = cfg
+        self.save()
+        return cfg
+
+    def data(self) -> dict:
+        """The settings as config.json has them (passwords and all)."""
+        return {
+            "open_window": self.config.open_window,
+            "check_updates": self.config.check_updates,
+            "appearance": self.config.appearance,
+            "alerts": self.config.alerts.to_json(),
+            "remote": self.config.remote,
+            "remote_password": self.config.remote_password,
+            "remote_port": self.config.remote_port,
+            "studio_link": self.config.studio_link,
+            "studio_code": self.config.studio_code,
+            "studio_port": self.config.studio_port,
+            "feed": self.config.feed,
+            "feed_repo": self.config.feed_repo,
+            "feed_token": self.config.feed_token,
+            "duckdns_name": self.config.duckdns_name,
+            "duckdns_token": self.config.duckdns_token,
+            "net_check": self.config.net_check,
+            "stations": [s.to_json() for s in self.config.stations],
+        }
+
     def save(self) -> None:
         with self._lock:
             self.home.mkdir(parents=True, exist_ok=True)
-            data = {
-                "open_window": self.config.open_window,
-                "check_updates": self.config.check_updates,
-                "appearance": self.config.appearance,
-                "alerts": self.config.alerts.to_json(),
-                "remote": self.config.remote,
-                "remote_password": self.config.remote_password,
-                "remote_port": self.config.remote_port,
-                "studio_link": self.config.studio_link,
-                "studio_code": self.config.studio_code,
-                "studio_port": self.config.studio_port,
-                "feed": self.config.feed,
-                "feed_repo": self.config.feed_repo,
-                "feed_token": self.config.feed_token,
-                "duckdns_name": self.config.duckdns_name,
-                "duckdns_token": self.config.duckdns_token,
-                "net_check": self.config.net_check,
-                "stations": [s.to_json() for s in self.config.stations],
-            }
+            data = self.data()
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
             if os.name == "posix":

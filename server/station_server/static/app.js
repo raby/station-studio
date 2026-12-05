@@ -1266,6 +1266,7 @@ const SETTINGS_TABS = [
   ["website", "Website", "globe"],
   ["internet", "Internet", "tower"],
   ["updates", "Updates", "refresh"],
+  ["backup", "Backup", "download"],
   ["app", "App", "app"],
 ];
 
@@ -1311,6 +1312,7 @@ function renderSettings() {
     website: () => [websiteSettings()],
     internet: () => [internetSettings()],
     updates: () => [updateSettings()],
+    backup: () => [backupSettings()],
     app: () => [
       el("p", { class: "help" }, "Station Server runs in the background; this window is how you see it. Closing the window leaves the stations on air. Quit Station Server takes them off air."),
       appearanceSetting(),
@@ -1333,6 +1335,112 @@ function renderSettings() {
     el("div", { class: "view-head" }, el("div", {}, el("h1", {}, "Settings"))),
     tabBar("Settings pages", SETTINGS_TABS, tab, (id) => { S.view.tab = id; render(); }),
     tabPage(tab, el("section", {}, pages[tab]())),
+  );
+}
+
+// Settings › Backup (backup.py): download a backup of Station Server's
+// settings, logos and Station Studio's weeks; restore from one: uploaded,
+// said what's in it, then replaced only on Restore, with every station off
+// air. Afterwards the page loads again (everything may differ) on this
+// page and says how it went, kept in sessionStorage across the reload.
+const BACKUP_DONE = "ss.backup-restored";
+
+function backupWhen(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
+function backupHas(w) {
+  const names = w.stations || [];
+  const parts = [];
+  if (names.length) parts.push(`${names.length} station${names.length === 1 ? "" : "s"} (${names.join(", ")})`);
+  if (w.weeks) parts.push(`${w.weeks} week${w.weeks === 1 ? "" : "s"} from Station Studio`);
+  if (w.logos) parts.push(`${w.logos} logo${w.logos === 1 ? "" : "s"}`);
+  const has = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] || "the settings";
+  return `It has ${has}${w.passwords ? ", with its passwords" : ""}.`;
+}
+
+function backupSettings() {
+  const b = S.backup || (S.backup = { passwords: false, waiting: null, checking: false, restoring: false, error: null, done: null });
+  try {
+    const kept = sessionStorage.getItem(BACKUP_DONE);
+    if (kept) { sessionStorage.removeItem(BACKUP_DONE); b.done = JSON.parse(kept); }
+  } catch { /* nothing to say */ }
+  const redraw = () => { const old = $("#backup-settings"); if (old) old.replaceWith(backupSettings()); };
+  const onAir = (S.state?.stations || []).filter((s) => ["starting", "on", "waiting"].includes(s.state)).map((s) => s.station.name);
+  const picker = el("input", { type: "file", accept: ".zip,application/zip", hidden: true, id: "backup-file" });
+  picker.addEventListener("change", async () => {
+    const file = picker.files && picker.files[0];
+    picker.value = "";  // the same file can be chosen again
+    if (!file) return;
+    await forget();
+    Object.assign(b, { checking: true, error: null, done: null });
+    redraw();
+    try {
+      const res = await fetch(`/api/backup/inspect?name=${encodeURIComponent(file.name)}`, {
+        method: "POST", headers: { "Content-Type": "application/zip", "X-Station-Server": "1" }, body: file,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      b.waiting = data;
+    } catch (e) { b.error = e.message; }
+    b.checking = false;
+    redraw();
+  });
+  async function forget() {
+    const w = b.waiting;
+    b.waiting = null;
+    if (w) await api("/api/backup/forget", { id: w.id }).catch(() => null);
+  }
+  async function restore() {
+    const w = b.waiting;
+    if (!w) return;
+    Object.assign(b, { restoring: true, error: null });
+    redraw();
+    try {
+      const done = await api("/api/backup/restore", { id: w.id });
+      try { sessionStorage.setItem(BACKUP_DONE, JSON.stringify({ ...done, name: w.name })); } catch { /* shown or not */ }
+      b.waiting = null;
+      location.href = "/?view=settings&tab=backup";  // everything may differ: the page anew, back here
+    } catch (e) {
+      Object.assign(b, { restoring: false, error: e.message });
+      redraw();
+    }
+  }
+  const passwords = el("input", { type: "checkbox", id: "backup-passwords" });
+  passwords.checked = b.passwords;
+  passwords.addEventListener("change", () => { b.passwords = passwords.checked; redraw(); $("#backup-passwords")?.focus(); });
+  const w = b.waiting;
+  const done = b.done;
+  return el("div", { id: "backup-settings", class: "form" },
+    el("p", { class: "help" }, "A backup is one file with Station Server's settings: its stations, alerts, phone access, Station Studio's link, the website and the internet name, with the stations' logos and the weeks Station Studio sent. Not the music, play logs or recordings, nor a station's own playlist folder elsewhere. Keep one somewhere safe, or restore it on another computer to move the stations there."),
+    el("label", { class: "check", style: "display:flex;gap:8px;align-items:center" }, passwords,
+      "Include passwords (the stations' source and presenters' passwords, and the other settings' passwords and tokens; left out otherwise, so you'd enter them again on another computer)"),
+    el("div", { "aria-live": "polite" },
+      b.passwords ? el("p", { class: "help warn", id: "backup-passwords-warning" }, "Anyone with this backup can read the passwords in it, and use them to stream as your stations: keep it somewhere safe.") : null),
+    el("div", { class: "actions" },
+      el("a", { class: "btn", id: "backup-download", download: "", href: b.passwords ? "/api/backup?passwords=1" : "/api/backup" },
+        ...iconLabel("download", "Download a backup")),
+      el("button", { type: "button", class: "btn", id: "backup-choose", disabled: b.checking || b.restoring ? "" : null,
+        onclick: () => picker.click() }, b.checking ? "Checking it…" : "Restore from a backup…"),
+      picker),
+    el("div", { "aria-live": "polite" },
+      w ? el("div", { class: "backup-waiting", id: "backup-waiting" },
+        el("p", {}, el("strong", {}, w.name || "This backup"),
+          w.created && w.version ? ` was made ${backupWhen(w.created)} by Station Server ${w.version}.` : "."),
+        el("p", { id: "backup-contents" }, backupHas(w)),
+        el("p", { class: "warn" }, "Restoring replaces Station Server's settings, stations, logos and Station Studio's weeks with the backup's, and leaves every station off air. What's here now is saved first, as a backup in Station Server's backups folder, so you can go back."),
+        onAir.length ? el("p", { class: "warn", id: "backup-on-air" }, `Take every station off air first: ${onAir.join(", ")} ${onAir.length === 1 ? "is" : "are"} on air.`) : null,
+        el("div", { class: "actions" },
+          el("button", { type: "button", class: "btn danger", id: "backup-restore", disabled: b.restoring || onAir.length ? "" : null, onclick: restore },
+            b.restoring ? "Restoring…" : "Restore"),
+          el("button", { type: "button", class: "btn", id: "backup-cancel", disabled: b.restoring ? "" : null,
+            onclick: async () => { await forget(); redraw(); } }, "Cancel"))) : null),
+    done ? el("div", { class: "backup-done", role: "status", id: "backup-done" },
+      el("p", {}, `Restored${done.name ? ` from ${done.name}` : ""}. Every station is off air: put them on air when you're ready. What was here before is saved as a backup:`),
+      el("p", {}, el("code", { id: "backup-saved" }, done.saved)),
+      (done.notes || []).map((line) => el("p", { class: "help warn backup-note" }, line))) : null,
+    b.error ? el("p", { class: "form-msg", role: "alert", id: "backup-error" }, b.error) : null,
   );
 }
 
@@ -1896,6 +2004,10 @@ function renderHelp() {
       p("Settings › Alerts tells you, on your phone (with the free ntfy app) or by email, when a station has been off air, can't reach its server, or is playing silence or its fallback for a few minutes, and again when it's back. Tick Tell me when a presenter goes live to hear when a live show starts and ends, too. Send a test checks it reaches you. Station Server can't tell anyone if the computer itself is off or offline: a free outside uptime check of the stream covers that."),
       h2("Phone access"),
       p("Settings › Phone access lets a phone or another computer on the same network see the stations, listen, put them on or off air and end a live show, with a password. Changing settings stays on this computer."),
+      h2("Backing up, and moving to another computer"),
+      p("Settings › Backup downloads a backup: one file with Station Server's settings, its stations, their logos and the weeks Station Studio sent. Not the music, play logs or recordings. Passwords (the stations' source and presenters' passwords, and the other settings' passwords and tokens) are left out unless you tick Include passwords: then anyone with the file can read them, so keep it somewhere safe."),
+      p("Restore from a backup… says what's in the one you choose before anything changes. Take every station off air first: restoring replaces the settings, stations, logos and Station Studio's weeks with the backup's, after saving what's here as a backup in Station Server's backups folder, so you can go back, and leaves the stations off air. Passwords the backup left out are kept from this computer for the same stations; any still missing are listed to enter again."),
+      p("Moving to another computer? Copy the music across too, restore the backup there, and check each station's playlist and music folders (Edit › Station). Link Station Studio to the new computer, then take the stations off air on the old one before putting them on air on the new: a server takes one source at a time."),
       h2("Its own app, and new versions"),
       p("On a Mac, the downloaded Station Server has a window of its own, like Apple Music: closing the window leaves the stations on air, clicking its Dock icon brings it back, and its menus have Go, Settings (⌘,) and Quit (⌘Q). Right-click its Dock icon for Add a station and Play log."),
       p("Settings › App › Install as app gives Station Server its own icon in the Dock or taskbar, with Add a station and Play log on its menu. Opened from there when Station Server isn't running, the window starts it."),
@@ -2081,7 +2193,8 @@ setInterval(tick, 250);
 // The Dock menu (manifest.webmanifest) opens /?view=new or /?view=log.
 const startView = new URLSearchParams(location.search).get("view");
 if (["new", "log", "settings", "help"].includes(startView)) {
-  S.view = { type: startView, id: null };
+  // (and its page: back on Settings › Backup after a restore)
+  S.view = { type: startView, id: null, tab: new URLSearchParams(location.search).get("tab") || undefined };
   history.replaceState(null, "", "/");
 }
 poll().then(render);

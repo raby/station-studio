@@ -8,6 +8,17 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Backup: download a backup of Station Server's settings, its
+  stations, their logos and the weeks Station Studio sent, as one file,
+  and restore from one, on this computer or another. Restoring says
+  what's in the backup first, needs every station off air, and saves
+  what's here as a backup before replacing it, so it can be undone; it
+  carries on without a restart. Passwords are left out unless you tick
+  Include passwords; restoring keeps this computer's for the same
+  stations and lists any still to enter.
+
 ## [0.29.0] - 2026-12-02
 
 An alert that can't be sent, by email or to your phone, now says why in plain words.

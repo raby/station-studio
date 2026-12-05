@@ -103,6 +103,9 @@ def receive_week(app: ServerApp, sid: str, name: str, body: bytes) -> dict:
     m = _WEEK_RE.fullmatch(name)
     if not m:
         raise LinkRefused(f"{name} isn't a week's file name, like 013.xml")
+    if app._restoring.locked():  # its weeks are being put back from a backup
+        raise LinkRefused("Station Server is being restored from a backup: try again in a moment",
+                          HTTPStatus.SERVICE_UNAVAILABLE)
     folder = weeks_folder(app, sid, make=True)
     st = app.config.station(sid)
     # Not a week until it's checked (weeks.py ignores it); its own name, so
