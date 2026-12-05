@@ -224,7 +224,9 @@ def test_studios_weeks_come_home(api, tmp_path):  # noqa: F811
     ("/anything", None, "/anything"),
 ])
 def test_only_its_own_weeks_folder_moves(tmp_path, path, theirs, expected):
-    assert backup.moved_home(path, theirs, tmp_path) == expected.replace("HOME", str(tmp_path))
+    # (this computer's own, written its own way: C:\\...\\weeks\\s1 on Windows)
+    want = str(tmp_path / "weeks" / "s1") if expected == "HOME/weeks/s1" else expected
+    assert backup.moved_home(path, theirs, tmp_path) == want
 
 
 def test_a_backup_with_passwords_brings_them(api):  # noqa: F811
