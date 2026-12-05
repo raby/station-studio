@@ -78,7 +78,9 @@ def test_a_backup_has_the_settings_playlists_and_logos(running):
     app.my_playlists.create("Road trip", [])
     resp, data = download(port)
     assert resp.getheader("Content-Type") == "application/zip"
-    assert "Station Player backup " in resp.getheader("Content-Disposition")
+    disposition = resp.getheader("Content-Disposition")
+    assert 'filename="Station Player backup ' in disposition and disposition.count(".zip") == 2  # (plain, UTF-8)
+    assert ".zip.zip" not in disposition
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         names = set(zf.namelist())
         settings = json.loads(zf.read("config.json"))
@@ -235,3 +237,28 @@ def test_nothing_else_is_chosen_while_one_is_restored(running):
     finally:
         app.backup_waiting.release(False)
     assert restore(port, upload_id)[0] == 200
+
+
+def test_odd_values_in_a_backup_are_taken_as_the_player_would(running):
+    """A hand-edited backup, say: counted as the player will take it,
+    rather than failing to say what's in it."""
+    app, port, tmp = running
+    odd = {"stations": 5, "music_folders": "x", "alarms": [1], "remote_port": "abc"}
+    bundle = kit.to_bytes(app="Station Player", version="1", files={"config.json": json.dumps(odd).encode()})
+    status, got = upload(port, bundle)
+    assert status == 200, got
+    assert got["music"] == 0 and got["alarms"] == 0
+    assert restore(port, got["id"])[0] == 200
+
+
+def test_a_garbled_length_is_turned_away(running):
+    app, port, tmp = running
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn.putrequest("POST", "/api/backup/inspect")
+    conn.putheader("Host", f"127.0.0.1:{port}")
+    conn.putheader("X-Station-Player", "1")
+    conn.putheader("Content-Length", "lots")
+    conn.endheaders()
+    resp = conn.getresponse()
+    assert resp.status == 400 and json.loads(resp.read())["error"] == "Choose a backup to restore"
+    conn.close()

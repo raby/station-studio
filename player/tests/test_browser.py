@@ -2760,6 +2760,7 @@ def test_backup_and_restore_in_settings(page, player, tmp_path):
     saved = tmp_path / "backup.zip"
     got.value.save_as(saved)
     assert got.value.suggested_filename.startswith("Station Player backup ")
+    assert got.value.suggested_filename.endswith(".zip") and got.value.suggested_filename.count(".zip") == 1
     stations = [s["url"] for s in app.store.config.stations]
     with app._change(rescan=False) as cfg:
         cfg.stations = [{"name": "Changed", "url": "https://example.com/changed"}]
@@ -2774,10 +2775,12 @@ def test_backup_and_restore_in_settings(page, player, tmp_path):
     assert "Restored from backup.zip" in page.locator("#backup-done").inner_text()
     assert "before-restore-" in page.locator("#backup-saved").inner_text()
     assert [s["url"] for s in app.store.config.stations] == stations
-    page.reload()  # said once
-    open_settings(page, "backup")
-    assert page.locator("#backup-done").count() == 0
+    # Choosing another: how the last restore went is over.
     page.locator("#backup-file").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
     page.wait_for_selector("#backup-error")
     assert "That isn't a Station Player backup" in page.locator("#backup-error").inner_text()
+    assert page.locator("#backup-done").count() == 0
+    page.reload()  # and it's said once
+    open_settings(page, "backup")
+    assert page.locator("#backup-done").count() == 0
     assert not errors

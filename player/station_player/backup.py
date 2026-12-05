@@ -57,16 +57,19 @@ def files(app, passwords: bool = False) -> tuple[dict[str, bytes], dict]:
 
 
 def describe(data: dict, out: dict[str, bytes], passwords: bool) -> dict:
-    """The words on a backup: counts, for the page to say what's in it."""
+    """The words on a backup: counts, for the page to say what's in it,
+    from the settings as the player will take them (tidied: an odd value
+    in a backup is counted as what it becomes, not taken at its word)."""
+    cfg = config_from_json(data)
     try:
         playlists = json.loads(out[PLAYLISTS]).get("playlists") if PLAYLISTS in out else []
     except (ValueError, AttributeError):
         playlists = []
     return {
-        "stations": len(data.get("stations") or []),
+        "stations": len(cfg.stations),
         "playlists": len(playlists) if isinstance(playlists, list) else 0,
-        "music": len(data.get("music_folders") or []) + len(data.get("playlist_sources") or []),
-        "alarms": len(data.get("alarms") or []),
+        "music": len(cfg.music_folders) + len(cfg.playlist_sources),
+        "alarms": len(cfg.alarms),
         "logos": sum(1 for name in out if name.startswith("logos/")),
         "passwords": passwords,
     }

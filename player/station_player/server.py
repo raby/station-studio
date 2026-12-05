@@ -1578,10 +1578,13 @@ def make_handler(app: PlayerApp):
             it, checked through, waiting to be restored."""
             from station_player import backup
 
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
             if not 0 < length <= backup.MAX_BYTES:
                 return self._error(HTTPStatus.BAD_REQUEST, "That's too big to be a Station Player backup"
-                                   if length else "Choose a backup to restore")
+                                   if length > 0 else "Choose a backup to restore")
             name = parse_qs(urlparse(self.path).query).get("name", [None])[0]
             with tempfile.TemporaryDirectory(prefix="station-player-restore-", ignore_cleanup_errors=True) as work:
                 upload = Path(work) / "upload"
@@ -1709,7 +1712,9 @@ def make_handler(app: PlayerApp):
                     body = backup.make(app, passwords=passwords)
                 except (kit.BackupError, OSError) as exc:
                     return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
-                return self._send_download(body, kit.file_name(backup.APP), "zip", "application/zip")
+                # (_send_download puts the .zip on)
+                return self._send_download(body, kit.file_name(backup.APP).removesuffix(".zip"), "zip",
+                                           "application/zip")
             if path == "/api/playlog.csv":
                 q = parse_qs(urlparse(self.path).query)
                 try:

@@ -116,7 +116,7 @@ async function backupChosen(input) {
   input.value = "";  // the same file can be chosen again
   if (!file) return;
   await backupCancel();
-  Object.assign(BACKUP, { checking: true, error: null });
+  Object.assign(BACKUP, { checking: true, error: null, done: null });  // (how the last restore went: over)
   renderView();
   try {
     const res = await fetch(`/api/backup/inspect?name=${encodeURIComponent(file.name)}`, {
