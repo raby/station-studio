@@ -8,6 +8,10 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-05
+
+Back up Station Server's settings and stations as one file, and restore them here or on another computer.
+
 ### Added
 
 - Settings › Backup: download a backup of Station Server's settings, its
