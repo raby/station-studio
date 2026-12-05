@@ -29,6 +29,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable
 
 MANIFEST = "backup.json"
+MANIFEST_MAX = 1024**2  # a few lines: one bigger isn't one
 FORMAT = 1
 KEPT = 3  # backups kept from before restores
 _BEFORE = re.compile(r"before-restore-(\d{8}-\d{6})(?:-(\d+))?\.zip")
@@ -130,6 +131,8 @@ def unpack(upload: Path, *, app: str, allowed: Callable[[str], bool], max_bytes:
                 if "station-studio-backup.json" in names:
                     raise BackupError("That's a Station Studio backup: restore it in Station Studio.")
                 raise BackupError(f"That .zip isn't a {app} backup.")
+            if zf.getinfo(MANIFEST).file_size > MANIFEST_MAX:
+                raise BackupError(f"That .zip isn't a {app} backup.")
             try:
                 manifest = json.loads(zf.read(MANIFEST))
             except ValueError as exc:
@@ -180,13 +183,13 @@ def save_before(folder: Path, write: Callable[[Path], None], now: _dt.datetime |
         write(out)
     except (BackupError, OSError) as exc:
         raise BackupError(f"Couldn't save what's here first, so nothing was restored. {exc}") from exc
-    kept = sorted((m.group(1), int(m.group(2) or 1), f)
-                  for f in folder.iterdir() if (m := _BEFORE.fullmatch(f.name)))
-    for *_, old in kept[:-keep]:
-        try:
-            old.unlink()
-        except OSError:
-            pass
+    try:  # the older ones: tidying, which mustn't stop the restore
+        kept = sorted((m.group(1), int(m.group(2) or 1), f)
+                      for f in folder.iterdir() if (m := _BEFORE.fullmatch(f.name)))
+        for *_, old in kept[:-keep]:
+            old.unlink(missing_ok=True)
+    except OSError:
+        pass
     return out
 
 

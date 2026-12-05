@@ -160,3 +160,27 @@ def test_one_backup_waits_and_one_restores_at_a_time():
     waiting.forget(third)
     with pytest.raises(kit.BackupError, match="isn't waiting"):
         waiting.take(third)
+
+
+def test_a_huge_description_isnt_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(kit, "MANIFEST_MAX", 100)
+    _zip(tmp_path / "u.zip", {"backup.json": _manifest(padding="x" * 200)})
+    with pytest.raises(kit.BackupError, match="That .zip isn't a Station Player backup"):
+        kit.unpack(tmp_path / "u.zip", app="Station Player", allowed=_ok)
+
+
+def test_not_tidying_the_old_ones_doesnt_stop_a_restore(tmp_path, monkeypatch):
+    """What's here is saved: the tidying after failing is no reason not
+    to restore."""
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    real = type(folder).iterdir
+
+    def unreadable(self):
+        if self == folder:
+            raise PermissionError(13, "Permission denied")
+        return real(self)
+
+    monkeypatch.setattr(type(folder), "iterdir", unreadable)
+    saved = kit.save_before(folder, lambda path: path.write_bytes(b"PK"), NOW)
+    assert saved.read_bytes() == b"PK"
