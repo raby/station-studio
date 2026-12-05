@@ -317,6 +317,12 @@ def _zipped(members: dict[str, bytes]) -> bytes:
     (lambda: kit.to_bytes(app="Station Server", version="1",
                           files={"config.json": json.dumps({"stations": [{"name": "X", "bitrate": 9999}]}).encode()}),
      r"A station in that backup \(X\) can't be read: Bitrate"),
+    (lambda: kit.to_bytes(app="Station Server", version="1",
+                          files={"config.json": json.dumps({"stations": [{"name": "X", "id": "../../x"}]}).encode()}),
+     r"A station in that backup \(X\) can't be read: its id isn't one Station Server makes"),
+    (lambda: kit.to_bytes(app="Station Server", version="1", files={"config.json": json.dumps(
+        {"stations": [{"name": "X", "id": "s1", "also_server": ""}, {"name": "Y", "id": "s1", "also_server": ""}]}).encode()}),
+     r"\(Y\) can't be read: another station has the same id"),
     (lambda: _zipped({"backup.json": json.dumps({"format": 1, "app": "Station Server"}).encode(),
                       "config.json": b"{}", "weeks/../../evil.xml": b""}), "has a file it shouldn't"),
     (lambda: kit.to_bytes(app="Station Server", version="1",
@@ -428,3 +434,23 @@ def test_restored_settings_are_kept_whatever_saves_after(api):  # noqa: F811
     app.store.save()
     again = ConfigStore(app.store.home).config
     assert again.stations == [] and again.appearance == "dark"
+
+
+def test_logos_no_station_uses_are_tidied_away(api, monkeypatch):  # noqa: F811
+    app = api.app
+    sid = a_station(api)
+    blob, _ = download(api)  # no logo
+    app.set_logo(sid, PNG)
+    ours = app.config.station(sid).logo
+    monkeypatch.setattr(app.logos, "grace", 0)
+    got = upload(api, blob)[1]
+    assert restore(api, got["id"])[0] == 200
+    assert not (app.logos.folder / ours).exists()
+    saved = next((app.store.home / "backups").glob("before-restore-*.zip"))
+    assert f"logos/{ours}" in zipfile.ZipFile(saved).namelist()  # still there to go back to
+
+
+def test_no_backup_while_one_is_restored(api):  # noqa: F811
+    with api.app._restoring:
+        status, body, _ = raw(api, "GET", "/api/backup")
+    assert status == 409 and b"being restored" in body

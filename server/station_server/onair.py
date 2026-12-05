@@ -892,6 +892,7 @@ class ServerApp:
             for runner in old.values():
                 runner.stop()
             self.runners = {st.id: self._new_runner(st) for st in cfg.stations}
+            self.logos.prune({st.logo for st in cfg.stations if st.logo})  # (in the before-restore backup)
             missing = [st.name for st in cfg.stations if needs_passwords(st)]
             if missing:
                 notes.append(f"Enter the passwords again for {', '.join(missing)} (Edit › Server and "

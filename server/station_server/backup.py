@@ -41,6 +41,7 @@ MAX_BYTES = 512 * 1024**2  # settings, logos and weeks of playlists: far less
 STATION_SECRETS = ("password", "test_password", "also_password", "live_password")
 APP_SECRETS = ("remote_password", "studio_code", "feed_token", "duckdns_token")
 _WEEK_FILE = re.compile(r"weeks/([\w-]{1,64})/(\d{1,4})(?:-v\d{1,4})?\.xml")
+_STATION_ID = re.compile(r"[0-9A-Za-z_-]{1,64}")
 # Which server each source password is for (the presenters' isn't one's)
 _SERVER_OF = {"password": "server", "test_password": "test_server", "also_password": "also_server"}
 
@@ -170,10 +171,19 @@ def read(upload: Path) -> kit.Contents:
     stations = data.get("stations") if data.get("stations") is not None else []
     if not isinstance(stations, list):
         raise BackupError("That backup's stations can't be read: it may be damaged.")
+    ids: set[str] = set()
     for raw in stations:
         try:
             if not isinstance(raw, dict):
                 raise ValueError("it isn't one")
+            sid = str(raw.get("id") or "")
+            # (names its play log and weeks folder, and the page's address for it)
+            if sid and not _STATION_ID.fullmatch(sid):
+                raise ValueError("its id isn't one Station Server makes")
+            if sid in ids:
+                raise ValueError("another station has the same id")
+            if sid:  # (one without is given a new id)
+                ids.add(sid)
             clean_station(raw, passwords_needed=False)
         except ValueError as exc:
             name = raw.get("name") if isinstance(raw, dict) else None
