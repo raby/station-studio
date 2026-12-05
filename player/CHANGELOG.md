@@ -7,6 +7,17 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Backup: download a backup of Station Player's settings (your
+  music folders and playlists, radio stations, alarms, how it plays and
+  looks) with My playlists and the stations' logos, as one file, and
+  restore from one, on this computer or another. Restoring says what's
+  in the backup first, and saves what's here as a backup before
+  replacing it, so it can be undone; the player carries on without a
+  restart. The phone remote's link is left out unless you tick Include
+  passwords.
+
 ## [0.30.0] - 2026-12-01
 
 Opened from its disk image, the Mac app offers to move itself into Applications.
