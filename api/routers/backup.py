@@ -1,7 +1,7 @@
 """Settings › Backup: download a backup of Studio, and restore from one
 (station_studio/backup.py has what's in one, and what restoring does).
 
-- GET    /api/backup               — a backup, to save (.zip)
+- GET    /api/backup               — a backup, to save (.zip); ?passwords=true with the email password
 - POST   /api/backup/inspect       — upload a backup: what's in it (and an id), checked through
 - POST   /api/backup/restore       — {"id"}: replace everything with it (409 while a week's being made)
 - DELETE /api/backup/inspect/{id}  — not that one after all
@@ -78,11 +78,11 @@ def _forget(upload_id: str | None = None, *, unless_restoring: bool = False) -> 
 
 
 @router.get("/api/backup")
-def download_backup(database: Path = Depends(get_database_file)) -> FileResponse:
+def download_backup(passwords: bool = False, database: Path = Depends(get_database_file)) -> FileResponse:
     work = Path(tempfile.mkdtemp(prefix="station-studio-backup-"))
     name = backup.file_name()
     try:
-        backup.make(database, work / "backup.zip")
+        backup.make(database, work / "backup.zip", password=passwords)
     except backup.BackupError as exc:
         shutil.rmtree(work, ignore_errors=True)
         raise HTTPException(500, str(exc))

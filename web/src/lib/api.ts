@@ -2269,8 +2269,9 @@ export const sendTestNotification = (fetch_ = fetch): Promise<{ sent: string }> 
 // ---- Settings › Backup (api/routers/backup.py, station_studio/backup.py) ------------
 
 /** Where a backup downloads from: a link (`download`), so the Mac app
- *  saves it to Downloads as it does an exported week. */
-export const BACKUP_URL = '/api/backup';
+ *  saves it to Downloads as it does an exported week. With `passwords`,
+ *  the email password's in it too. */
+export const backupUrl = (passwords = false): string => (passwords ? '/api/backup?passwords=true' : '/api/backup');
 
 /** What's in a backup. */
 export interface BackupAbout {
@@ -2283,6 +2284,8 @@ export interface BackupAbout {
   weeks: number;
   /** Its email account had a password, left out of the backup. */
   email_password: boolean;
+  /** The email password's in it (Include passwords). */
+  passwords: boolean;
   /** From an older Studio: updated as it's restored. */
   older: boolean;
 }

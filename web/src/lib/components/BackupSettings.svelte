@@ -11,7 +11,7 @@
    */
   import { onMount } from 'svelte';
   import {
-    BACKUP_URL,
+    backupUrl,
     errorText,
     forgetBackup,
     inspectBackup,
@@ -35,6 +35,8 @@
   let checking = false;
   let restoring = false;
   let error: string | null = null;
+  /** Include passwords: off unless asked for, each time. */
+  let passwords = false;
   let done: (RestoredBackup & { name: string | null }) | null = null;
 
   onMount(() => {
@@ -124,11 +126,24 @@
   <h2 id="backup-heading">Backup</h2>
   <p class="help first">
     A backup is one file with everything in Studio: its stations, their songs and weeks, schedules and settings. Keep
-    one somewhere safe, or restore it on another computer to move Studio there. Your email password isn't in it.
+    one somewhere safe, or restore it on another computer to move Studio there.
   </p>
+  <label class="check">
+    <input type="checkbox" bind:checked={passwords} data-testid="backup-passwords" />
+    Include passwords
+    <span class="muted">(your email password; left out otherwise, so you'd enter it again on another computer)</span>
+  </label>
+  <!-- always here, so the warning's read out as it appears -->
+  <div aria-live="polite">
+    {#if passwords}
+      <p class="warn small" data-testid="backup-passwords-warning">
+        Anyone with this backup can read your email password in it: keep it somewhere safe.
+      </p>
+    {/if}
+  </div>
 
   <div class="actions">
-    <a class="btn" href={BACKUP_URL} download data-testid="backup-download">Download a backup</a>
+    <a class="btn" href={backupUrl(passwords)} download data-testid="backup-download">Download a backup</a>
     <button
       type="button"
       on:click={() => picker.click()}
@@ -176,6 +191,9 @@
             <li>{name}</li>
           {/each}
         </ul>
+      {/if}
+      {#if waiting.passwords}
+        <p data-testid="backup-has-passwords">Your email password is in it.</p>
       {/if}
       {#if waiting.older}
         <p data-testid="backup-older">It's from an older Studio: it's updated as it's restored.</p>
@@ -270,6 +288,20 @@
   }
   .warn {
     font-weight: 600;
+  }
+  .warn.small {
+    font-size: 13px;
+    margin: 6px 0 0;
+  }
+  .check {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .muted {
+    color: var(--muted);
   }
   /* the download looks like the buttons beside it */
   .btn {
