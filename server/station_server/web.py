@@ -249,6 +249,8 @@ def make_handler(app: ServerApp, picker: Picker, quit, remote: bool = False,
 
             if remote or self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
                 return self._error(HTTPStatus.FORBIDDEN, "A backup can only be made on the station's computer")
+            if app._restoring.locked():  # half one, half the other
+                return self._error(HTTPStatus.CONFLICT, "A backup is being restored: try again in a moment")
             passwords = query.get("passwords", [""])[0] in ("1", "true")
             try:
                 body = backup.make(app, passwords=passwords)
