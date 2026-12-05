@@ -56,3 +56,25 @@ def test_newest_week(tmp_path):
     (other / "b.xml").write_text("x")
     os.utime(other / "a.xml", (1, 1))
     assert newest_week(other).name == "b.xml"
+
+
+def test_a_password_written_into_an_address_stays_on_this_computer():
+    """icecast://source:secret@host works with the password field blank:
+    the page and phone access are shown the address without it, and it's
+    kept when the page saves the same address back (it rebuilds it from
+    its parts, without one)."""
+    from station_server.config import Station, address_password, without_password
+    st = clean_station({"name": "Rebirth", "server": "icecast://source:s3cret@stream.example.com:8000/live",
+                        "also_server": "shoutcast://:also%40pw@other.example.com:8010", "also_password": ""},
+                       passwords_needed=False)
+    shown = st.to_json(secrets=False)
+    assert "s3cret" not in str(shown) and "also" + "%40pw" not in str(shown)
+    assert shown["server"] == "icecast://source@stream.example.com:8000/live" and shown["has_password"]
+    assert shown["also_server"] == "shoutcast://other.example.com:8010" and shown["has_also_password"]
+    assert st.to_json()["server"] == "icecast://source:s3cret@stream.example.com:8000/live"  # (config.json: kept)
+    saved = clean_station({"server": shown["server"], "also_server": shown["also_server"], "genre": "House"}, st)
+    assert saved.server == st.server and saved.also_server == st.also_server and saved.genre == "House"
+    moved = clean_station({"server": "icecast://source@elsewhere.example.com:8000/live"}, st)
+    assert moved.server == "icecast://source@elsewhere.example.com:8000/live"  # not for another server
+    assert address_password(st.also_server) == "also@pw" and without_password("shoutcast://h:1") == "shoutcast://h:1"
+    assert not Station(server="icecast://h:1/x").to_json(secrets=False)["has_password"]

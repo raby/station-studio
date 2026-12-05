@@ -19,6 +19,15 @@ CONTRIBUTING, "Releasing").
   Include passwords; restoring keeps this computer's for the same
   stations and lists any still to enter.
 
+### Fixed
+
+- A source password written into a server's address
+  (icecast://source:secret@host/mount) is no longer shown to phone access
+  or in the station's settings page. Saving the station from that page
+  kept it out of the address, too, so the station couldn't go on air:
+  now it's kept, and Test connection uses it. A second server's address
+  with its password in it can be saved without typing it again.
+
 ## [0.29.0] - 2026-12-02
 
 An alert that can't be sent, by email or to your phone, now says why in plain words.

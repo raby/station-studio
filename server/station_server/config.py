@@ -102,12 +102,17 @@ class Station:
     def to_json(self, secrets: bool = True) -> dict:
         data = asdict(self)
         if not secrets:
+            # A password written into an address (icecast://source:secret@host)
+            # is one too: the page is shown the address without it, and
+            # clean_station puts it back when the same address comes back.
+            for key in ("server", "test_server", "also_server"):
+                data[key] = without_password(data[key])
             data["password"] = ""
-            data["has_password"] = bool(self.password)
+            data["has_password"] = bool(self.password or address_password(self.server))
             data["test_password"] = ""
-            data["has_test_password"] = bool(self.test_password)
+            data["has_test_password"] = bool(self.test_password or address_password(self.test_server))
             data["also_password"] = ""
-            data["has_also_password"] = bool(self.also_password)
+            data["has_also_password"] = bool(self.also_password or address_password(self.also_server))
             data["live_password"] = ""
             data["has_live_password"] = bool(self.live_password)
             data["presenters"] = [{"id": p["id"], "name": p["name"], "password": "",
@@ -143,6 +148,11 @@ def clean_station(data: dict, existing: Station | None = None, *, passwords_need
                 "genre", "url", "fallback",
                 "jingles", "live_password"):
         st.__dict__[key] = str(getattr(st, key) or "").strip()
+    if existing is not None:
+        for key in ("server", "test_server", "also_server"):
+            given, saved = getattr(st, key), getattr(existing, key)
+            if given and not address_password(given) and address_password(saved) and same_server(given, saved):
+                setattr(st, key, saved)  # shown without its password (to_json): it's kept
     st.music_folders = [str(p).strip() for p in st.music_folders or [] if str(p).strip()]
     st.remaps = [
         {"from": str(r.get("from", "")).strip(), "to": str(r.get("to", "")).strip()}
@@ -200,7 +210,7 @@ def clean_station(data: dict, existing: Station | None = None, *, passwords_need
             raise ValueError("The second server is a SHOUTcast or Icecast server")
         if same_server(st.also_server, st.server) or same_server(st.also_server, st.test_server):
             raise ValueError("The second server must be a different stream from the live one and the test one")
-        if not st.also_password and passwords_needed:
+        if not st.also_password and not address_password(st.also_server) and passwords_needed:
             raise ValueError("Enter the second server's source password")
     st.id = existing.id if existing else (str(data.get("id") or "") or uuid.uuid4().hex[:10])
     return st

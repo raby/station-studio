@@ -121,3 +121,7 @@ def test_sender_from_url():
         sender_from_url("shoutcast://:pw@example.com", INFO)
     with pytest.raises(ValueError, match="mount"):
         sender_from_url("icecast://:pw@example.com:8000", INFO)
+    # A message about the address doesn't repeat a password written into it.
+    with pytest.raises(ValueError) as told:
+        sender_from_url("icecast://source:s3cret@example.com:8000", INFO)
+    assert "s3cret" not in str(told.value) and "icecast://source@example.com:8000" in str(told.value)
