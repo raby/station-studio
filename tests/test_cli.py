@@ -695,6 +695,27 @@ def test_backup_subcommand_writes_a_backup(
     assert " station" in result.output and " songs" in result.output
 
 
+def test_backup_subcommand_includes_passwords_when_asked(
+    runner: CliRunner, cli_home_with_station_and_pool: Path, tmp_path: Path
+) -> None:
+    import json
+    import sqlite3
+    import zipfile
+
+    con = sqlite3.connect(cli_home_with_station_and_pool / "station_studio.db")
+    con.execute("INSERT OR REPLACE INTO config(key, value) VALUES ('email', ?)",
+                (json.dumps({"to": "a@b.c", "host": "smtp.b.c", "user": "a@b.c", "password": "pw-in-it"}),))
+    con.commit()
+    con.close()
+    plain = runner.invoke(main, ["backup", "--output", str(tmp_path / "plain.zip")])
+    assert "Your email password isn't in it (--passwords includes it)" in plain.output
+    asked = runner.invoke(main, ["backup", "--passwords", "--output", str(tmp_path / "with.zip")])
+    assert asked.exit_code == 0 and "Your email password is in it: keep it somewhere safe." in asked.output
+    for name, there in (("plain.zip", False), ("with.zip", True)):
+        with zipfile.ZipFile(tmp_path / name) as zf:
+            assert (b"pw-in-it" in zf.read("station_studio.db")) is there
+
+
 def test_backup_subcommand_respects_output_flag(
     runner: CliRunner, isolated_cli_home: Path, tmp_path: Path
 ) -> None:

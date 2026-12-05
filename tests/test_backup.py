@@ -96,7 +96,7 @@ def test_a_backup_is_the_database_and_what_it_holds(here, tmp_path):
     from station_studio import __version__
     assert manifest == {"format": 1, "app": "Station Studio", "created": "2026-12-04T09:30:00",
                         "version": __version__, "stations": about.stations, "songs": about.songs,
-                        "weeks": 0, "email_password": True}
+                        "weeks": 0, "email_password": True, "passwords": False}
     # The password isn't in it anywhere, free space included; nor the lease.
     assert b"app-pass-1234" not in data
     copy = tmp_path / "copy.db"
@@ -264,7 +264,8 @@ def test_restoring_another_email_account_asks_for_its_password(here, tmp_path):
     config(here, "email", EMAIL)
     restored = backup.restore(tmp_path / "theirs.zip", here)
     assert json.loads(config(here, "email")) == {**EMAIL, "user": "someone@else.com", "password": ""}
-    assert restored.notes == ["Enter your email password again in Settings › Email: backups leave it out."]
+    assert restored.notes == ["Enter your email password again in Settings › Email: this backup left it out."]
+    assert restored.about.email_password and not restored.about.passwords
 
 
 def test_restored_schedules_dont_make_up_the_weeks_since(here, tmp_path):
@@ -729,3 +730,33 @@ def test_the_studio_running_the_schedules_still_does_after_a_restore(here, tmp_p
     config(other, "schedule_lease", {"by": "the old computer's", "until": "2099-01-01T00:00:00+00:00"})
     backup.restore(other, here)  # a database copy, with a lease in it: ours still
     assert json.loads(config(here, "schedule_lease")) == ours
+
+
+def test_include_passwords_puts_the_email_password_in(here, tmp_path):
+    """Asked for (Include passwords), the password's in the backup, and
+    restoring it on another computer needs nothing entered again."""
+    config(here, "email", EMAIL)
+    about = backup.make(here, tmp_path / "b.zip", password=True)
+    assert about.passwords and not about.email_password
+    with zipfile.ZipFile(tmp_path / "b.zip") as zf:
+        assert b"app-pass-1234" in zf.read(backup.DATABASE)
+        assert json.loads(zf.read(backup.MANIFEST))["passwords"] is True
+    assert backup.inspect(tmp_path / "b.zip").passwords
+    elsewhere = studio(tmp_path / "elsewhere.db", stations=("starter",))  # no email account set up there
+    restored = backup.restore(tmp_path / "b.zip", elsewhere)
+    assert json.loads(config(elsewhere, "email")) == EMAIL and restored.notes == []
+    assert restored.about.passwords and not restored.about.email_password  # as inspect said
+    # without one to include, it says so
+    assert not backup.make(studio(tmp_path / "plain.db"), tmp_path / "p.zip", password=True).passwords
+
+
+def test_settings_downloads_a_backup_with_passwords_when_asked(page, here):
+    config(here, "email", EMAIL)
+    plain = page.get("/api/backup")
+    with zipfile.ZipFile(io.BytesIO(plain.content)) as zf:
+        assert b"app-pass-1234" not in zf.read(backup.DATABASE)
+    asked = page.get("/api/backup", params={"passwords": "true"})
+    with zipfile.ZipFile(io.BytesIO(asked.content)) as zf:
+        assert b"app-pass-1234" in zf.read(backup.DATABASE)
+    r = _upload(page, asked.content)
+    assert r.json()["passwords"] is True and r.json()["email_password"] is False
