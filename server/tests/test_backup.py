@@ -178,7 +178,7 @@ def test_another_computers_backup_without_passwords_asks_for_them(api, tmp_path)
     assert done["notes"] == [
         "Phone access is off: set its password in Settings › Phone access to turn it on again.",
         "The website feed is off: give the GitHub token again in Settings › Website.",
-        "Give the DuckDNS token again in Settings › Internet: this backup left it out.",
+        "DuckDNS is off: give its token again in Settings › Internet (this backup left it out).",
         "Station Studio's link has a new code: link Station Studio again with it (Settings › Station Studio).",
         "Enter the alert email's password again in Settings › Alerts: this backup left it out.",
         "Enter the passwords again for Rebirth Classics (Edit › Server and Edit › Live shows): this backup left them out.",
@@ -188,6 +188,14 @@ def test_another_computers_backup_without_passwords_asks_for_them(api, tmp_path)
     # The page still asks for them when the station's saved.
     with pytest.raises(ValueError, match="password"):
         app.save_station({"name": "Rebirth Classics"}, "their0station")
+    # Nor can it go on air without its source password: it would only be refused.
+    with pytest.raises(ValueError, match="Enter the source password first"):
+        app.set_on_air("their0station", True)
+    # The DuckDNS name without its token is kept, off, and holds up no other setting.
+    app.save_settings({"appearance": "dark"})
+    assert app.config.appearance == "dark" and app.config.duckdns_name == "rebirth"
+    with pytest.raises(ValueError, match="DuckDNS token"):
+        app.save_settings({"duckdns_name": "rebirth", "duckdns_token": ""})
 
 
 def test_studios_weeks_come_home(api, tmp_path):  # noqa: F811
@@ -335,3 +343,86 @@ def test_reading_the_settings_keeps_a_station_missing_its_passwords():
         clean_station(raw_station)
     ok = clean_station(STATION)
     assert not needs_passwords(ok)
+
+
+def test_a_password_written_into_the_address_is_left_out_too(api):  # noqa: F811
+    """icecast://source:secret@host/mount works without the password
+    field: it's a password all the same."""
+    app = api.app
+    sid = a_station(api, server="icecast://source:in-the-url-9@stream.example.com:8000/classics", password="",
+                    also_server="shoutcast://:also-in-url-10@other.example.com:8010", also_password="also-pass-2")
+    blob, _ = download(api)
+    assert b"in-the-url-9" not in unpacked(blob) and b"also-in-url-10" not in unpacked(blob)
+    st = settings_of(blob)["stations"][0]
+    assert st["server"] == "icecast://source@stream.example.com:8000/classics"
+    assert st["also_server"] == "shoutcast://other.example.com:8010"
+    got = upload(api, blob)[1]
+    assert got["passwords"] is False
+    assert restore(api, got["id"])[0] == 200  # here: ours are kept, in the address as they were
+    assert app.config.station(sid).server == "icecast://source:in-the-url-9@stream.example.com:8000/classics"
+    assert not needs_passwords(app.config.station(sid))
+    blob, _ = download(api, passwords=True)
+    assert b"in-the-url-9" in unpacked(blob) and upload(api, blob)[1]["passwords"] is True
+
+
+def test_another_server_doesnt_get_this_ones_source_password(api):  # noqa: F811
+    app = api.app
+    with_secrets(api)
+    data = settings_of(download(api)[0])
+    data["stations"][0]["server"] = "icecast://source@another-host.example.com:8000/classics"
+    assert backup.keep_ours(data, app.config)["stations"][0]["password"] == ""
+    data["stations"][0]["server"] = "ICECAST://source@Stream.example.com:8000/classics"  # the same, written differently
+    assert backup.keep_ours(data, app.config)["stations"][0]["password"] == "src-pass-1"
+
+
+def test_a_weeks_versions_are_one_week(api):  # noqa: F811
+    files = {"weeks/s1/013.xml": b"", "weeks/s1/013-v2.xml": b"", "weeks/s1/012.xml": b"", "weeks/s2/013.xml": b""}
+    assert backup.describe({}, files)["weeks"] == 3
+
+
+def test_a_restore_that_stops_part_way_says_where_the_old_ones_are(api, monkeypatch):  # noqa: F811
+    app = api.app
+    a_station(api)
+    got = upload(api, download(api)[0])[1]
+
+    def full(*_a, **_k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(app.store, "replace", full)
+    status, body = restore(api, got["id"])
+    assert status == 409 and body["error"].startswith("Restoring stopped part way: [Errno 28] No space left on device.")
+    saved = list((app.store.home / "backups").glob("before-restore-*.zip"))
+    assert len(saved) == 1 and str(saved[0]) in body["error"]
+    monkeypatch.setattr(kit, "save_before", full)  # and when even that can't be saved, nothing changes
+    status, body = restore(api, got["id"])
+    assert status == 409 and body["error"] == "What's here couldn't be saved first ([Errno 28] No space left on device), " \
+        "so nothing was restored."
+
+
+def test_the_weeks_stay_if_theirs_cant_be_put_in_place(api, monkeypatch):  # noqa: F811
+    app = api.app
+    mine = app.store.home / "weeks" / "s1"
+    mine.mkdir(parents=True)
+    (mine / "013.xml").write_bytes(b"mine")
+    real = Path.replace
+
+    def refuse(self, target):
+        if self.name == ".weeks-restoring":
+            raise OSError("in use")
+        return real(self, target)
+    monkeypatch.setattr(Path, "replace", refuse)
+    with pytest.raises(OSError):
+        app._put_weeks({"s1/013.xml": b"theirs"}, None)
+    assert (mine / "013.xml").read_bytes() == b"mine"
+
+
+def test_restored_settings_are_kept_whatever_saves_after(api):  # noqa: F811
+    """Put in place in memory, not written and read back: a save from
+    elsewhere (the internet check finishing) saves the restored ones."""
+    app = api.app
+    a_station(api)
+    got = upload(api, kit.to_bytes(app="Station Server", version="0.29.0",
+                                   files={"config.json": json.dumps({"stations": [], "appearance": "dark"}).encode()}))[1]
+    assert restore(api, got["id"])[0] == 200
+    app.store.save()
+    again = ConfigStore(app.store.home).config
+    assert again.stations == [] and again.appearance == "dark"

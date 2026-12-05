@@ -1371,6 +1371,7 @@ function backupSettings() {
   const picker = el("input", { type: "file", accept: ".zip,application/zip", hidden: true, id: "backup-file" });
   picker.addEventListener("change", async () => {
     const file = picker.files && picker.files[0];
+    picker.value = "";  // the same file can be chosen again
     if (!file) return;
     await forget();
     Object.assign(b, { checking: true, error: null, done: null });
@@ -1431,7 +1432,7 @@ function backupSettings() {
         el("p", { class: "warn" }, "Restoring replaces Station Server's settings, stations, logos and Station Studio's weeks with the backup's, and leaves every station off air. What's here now is saved first, as a backup in Station Server's backups folder, so you can go back."),
         onAir.length ? el("p", { class: "warn", id: "backup-on-air" }, `Take every station off air first: ${onAir.join(", ")} ${onAir.length === 1 ? "is" : "are"} on air.`) : null,
         el("div", { class: "actions" },
-          el("button", { type: "button", class: "btn danger", id: "backup-restore", disabled: b.restoring ? "" : null, onclick: restore },
+          el("button", { type: "button", class: "btn danger", id: "backup-restore", disabled: b.restoring || onAir.length ? "" : null, onclick: restore },
             b.restoring ? "Restoring…" : "Restore"),
           el("button", { type: "button", class: "btn", id: "backup-cancel", disabled: b.restoring ? "" : null,
             onclick: async () => { await forget(); redraw(); } }, "Cancel"))) : null),

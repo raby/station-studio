@@ -255,14 +255,39 @@ def _check_serve(addr: str, st: Station) -> None:
         raise ValueError("Allow between 1 and 500 listeners")
 
 
+def address_password(addr: str) -> str:
+    """The password written into a server's address, if it has one
+    (icecast://source:secret@host/mount: senders.sender_from_url uses it
+    when the station's own password is blank)."""
+    try:
+        return urllib.parse.unquote(urllib.parse.urlsplit(addr or "").password or "")
+    except ValueError:
+        return ""
+
+
+def without_password(addr: str) -> str:
+    """A server's address without a password written into it (the user
+    name stays): for a backup that leaves the passwords out."""
+    try:
+        parts = urllib.parse.urlsplit(addr or "")
+        if not parts.password:
+            return addr
+        host = parts.netloc.rpartition("@")[2]
+        user = parts.netloc.rpartition("@")[0].partition(":")[0]
+        return urllib.parse.urlunsplit(parts._replace(netloc=f"{user}@{host}" if user else host))
+    except ValueError:
+        return addr
+
+
 def needs_passwords(st: Station) -> bool:
     """Whether a station is missing a password it needs to go on air (or
     live): restored from a backup that left them out (backup.py)."""
-    def needs_source(addr: str) -> bool:
-        return bool(addr) and not addr.lower().startswith("serve://")
-    return (needs_source(st.server) and not st.password) \
-        or (needs_source(st.test_server) and not (st.test_password or st.password)) \
-        or (bool(st.also_server) and not st.also_password) \
+    def needs_source(addr: str, *passwords: str) -> bool:
+        return bool(addr) and not addr.lower().startswith("serve://") \
+            and not any(passwords) and not address_password(addr)
+    return needs_source(st.server, st.password) \
+        or needs_source(st.test_server, st.test_password, st.password) \
+        or (bool(st.also_server) and not st.also_password and not address_password(st.also_server)) \
         or (st.live and not st.live_password and not st.presenters) \
         or any(not p["password"] for p in st.presenters)
 
@@ -427,6 +452,9 @@ class ConfigStore:
             logger.warning(message)
             self.warnings.append(message)
             return Config()
+        return self._parse(data)
+
+    def _parse(self, data: dict) -> Config:
         cfg = Config(open_window=bool(data.get("open_window", True)),
                      check_updates=bool(data.get("check_updates", True)),
                      remote=bool(data.get("remote", False)),
@@ -456,11 +484,18 @@ class ConfigStore:
                 self.warnings.append(f"A station in the settings was left out: {exc}")
         return cfg
 
-    def reload(self) -> Config:
-        """Read config.json again (written anew by a restore, backup.py)."""
+    def replace(self, data: dict) -> Config:
+        """Settings from a backup (backup.py) in place of these, read as
+        config.json would be, and saved. Done in memory rather than by
+        writing the file and reading it back, so a save from elsewhere in
+        between (the internet check finishing, say) can't put the old ones
+        back."""
         self.warnings = []
-        self.config = self._read()
-        return self.config
+        cfg = self._parse(data)
+        with self._lock:
+            self.config = cfg
+        self.save()
+        return cfg
 
     def data(self) -> dict:
         """The settings as config.json has them (passwords and all)."""

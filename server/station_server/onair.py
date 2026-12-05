@@ -12,7 +12,6 @@ station is on air the computer is kept from sleeping.
 """
 from __future__ import annotations
 
-import json
 import logging
 import random
 import re
@@ -845,12 +844,13 @@ class ServerApp:
                                   f"{'is' if len(on) == 1 else 'are'} on air.")
 
     def restore_settings(self, data: dict, weeks_state: bytes | None, weeks: dict[str, bytes],
-                         logos: dict[str, bytes]) -> list[str]:
+                         logos: dict[str, bytes], before=None) -> list[str]:
         """The backup's settings, logos and Station Studio's weeks in place
         of these (backup.py), every station off air, without a restart:
         the stations made anew, phone access, Station Studio's link, the
-        website feed and DuckDNS started or stopped to match. Anything to
-        tell the person, in words."""
+        website feed and DuckDNS started or stopped to match. `before`,
+        called once nothing else can change and before anything does,
+        saves what's here. Anything to tell the person, in words."""
         from station_server import backup
         from station_server.config import needs_passwords
 
@@ -858,6 +858,8 @@ class ServerApp:
             raise kit.BackupError("A backup is being restored already.")
         try:
             self.check_restorable()
+            if before is not None:
+                before()
             notes: list[str] = []
             data = backup.keep_ours(data, self.config)
             for st in data.get("stations") or []:
@@ -870,7 +872,7 @@ class ServerApp:
                 data["feed"] = False
                 notes.append("The website feed is off: give the GitHub token again in Settings › Website.")
             if data.get("duckdns_name") and not data.get("duckdns_token"):
-                notes.append("Give the DuckDNS token again in Settings › Internet: this backup left it out.")
+                notes.append("DuckDNS is off: give its token again in Settings › Internet (this backup left it out).")
             if data.get("studio_link") and not data.get("studio_code"):
                 from station_server.studiolink import new_code
                 data["studio_code"] = new_code()
@@ -885,11 +887,8 @@ class ServerApp:
                 except ValueError:
                     logger.warning("A logo in the backup isn't a picture, so it was left out: %s", name)
             self._put_weeks(weeks, weeks_state)
-            # (written as its owner's alone, as mkstemp makes it: it holds the source passwords)
-            kit.write_file(self.store.path, json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"))
             old = self.runners
-            cfg = self.store.reload()
-            self.store.save()  # as Station Server writes it
+            cfg = self.store.replace(data)
             for runner in old.values():
                 runner.stop()
             self.runners = {st.id: self._new_runner(st) for st in cfg.stations}
@@ -921,8 +920,13 @@ class ServerApp:
             kit.write_file(fresh / name, blob)
         if folder.exists():
             folder.replace(old)
-        if fresh.exists():
-            fresh.replace(folder)
+        try:
+            if fresh.exists():
+                fresh.replace(folder)
+        except OSError:
+            if old.exists() and not folder.exists():
+                old.replace(folder)  # these weeks back, as they were
+            raise
         shutil.rmtree(old, ignore_errors=True)
         path = home / "weeks.json"
         if state is None:
@@ -967,7 +971,9 @@ class ServerApp:
         # left half-saved (and blocking every later save).
         dd_name = netcheck.clean_duckdns(data["duckdns_name"]) if "duckdns_name" in data else cfg.duckdns_name
         dd_token = "" if not dd_name else (str(data.get("duckdns_token") or "").strip() or cfg.duckdns_token)
-        if dd_name and not dd_token:
+        if dd_name and not dd_token and "duckdns_name" in data:
+            # (asked of a save that sets the name: one restored from a backup
+            # without its token is kept, off, and blocks no other save)
             raise ValueError("Give the DuckDNS token too (it's on duckdns.org once signed in)")
         cfg.duckdns_name, cfg.duckdns_token = dd_name, dd_token
         if "remote" in data:
@@ -1077,6 +1083,7 @@ class ServerApp:
 
     def set_listener_cap(self, sid: str, most: int) -> None:
         """Most listeners for a station streaming from here (Use N)."""
+        self._not_restoring()
         st = self._runner(sid).station
         if serve_port(st.server) is None:
             raise ValueError("That station isn't streaming from this computer")
@@ -1204,6 +1211,11 @@ class ServerApp:
         if on:
             if rehearse and not runner.station.test_server:
                 raise ValueError("Set a test stream in Edit › Server first")
+            st = runner.station
+            addr, password = (st.test_server, st.test_password or st.password) if rehearse else (st.server, st.password)
+            if addr and not addr.lower().startswith("serve://") and not password:
+                # restored from a backup that left it out: it would only be refused
+                raise ValueError("Enter the source password first (Edit › Server)")
             if runner.rehearsal != rehearse and runner.state in ("starting", "on", "waiting"):
                 runner.stop()
             runner.rehearsal = rehearse

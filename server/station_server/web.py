@@ -272,20 +272,23 @@ def make_handler(app: ServerApp, picker: Picker, quit, remote: bool = False,
                 return self._error(HTTPStatus.BAD_REQUEST, "That's too big to be a Station Server backup"
                                    if length > 0 else "Choose a backup to restore")
             name = parse_qs(urlparse(self.path).query).get("name", [None])[0]
-            with tempfile.TemporaryDirectory(prefix="station-server-restore-", ignore_cleanup_errors=True) as work:
-                upload = Path(work) / "upload"
-                with open(upload, "wb") as out:
-                    remaining = length
-                    while remaining > 0:
-                        chunk = self.rfile.read(min(1 << 20, remaining))
-                        if not chunk:
-                            return self._error(HTTPStatus.BAD_REQUEST, "The backup didn't all arrive: try again")
-                        out.write(chunk)
-                        remaining -= len(chunk)
-                try:
+            name = Path(name.replace("\\", "/")).name[:200] if name else None  # only to show
+            try:
+                with tempfile.TemporaryDirectory(prefix="station-server-restore-", ignore_cleanup_errors=True) as work:
+                    upload = Path(work) / "upload"
+                    with open(upload, "wb") as out:
+                        remaining = length
+                        while remaining > 0:
+                            chunk = self.rfile.read(min(1 << 20, remaining))
+                            if not chunk:
+                                return self._error(HTTPStatus.BAD_REQUEST, "The backup didn't all arrive: try again")
+                            out.write(chunk)
+                            remaining -= len(chunk)
                     contents = backup.read(upload)
-                except kit.BackupError as exc:
-                    return self._error(HTTPStatus.BAD_REQUEST, str(exc))
+            except kit.BackupError as exc:
+                return self._error(HTTPStatus.BAD_REQUEST, str(exc))
+            except OSError as exc:  # no room for it, say
+                return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, f"The backup couldn't be read: {exc}")
             try:
                 upload_id = app.backup_waiting.put(contents)
             except kit.BackupError as exc:  # one's being restored

@@ -32,7 +32,7 @@ from station_appkit.backup import BackupError
 from station_player.logos import is_name as is_logo_name
 
 from station_server import __version__
-from station_server.config import clean_station, same_server
+from station_server.config import address_password, clean_station, same_server, without_password
 
 APP = "Station Server"
 CONFIG = "config.json"
@@ -40,7 +40,9 @@ WEEKS = "weeks.json"
 MAX_BYTES = 512 * 1024**2  # settings, logos and weeks of playlists: far less
 STATION_SECRETS = ("password", "test_password", "also_password", "live_password")
 APP_SECRETS = ("remote_password", "studio_code", "feed_token", "duckdns_token")
-_WEEK_FILE = re.compile(r"weeks/[\w-]{1,64}/\d{1,4}(?:-v\d{1,4})?\.xml")
+_WEEK_FILE = re.compile(r"weeks/([\w-]{1,64})/(\d{1,4})(?:-v\d{1,4})?\.xml")
+# Which server each source password is for (the presenters' isn't one's)
+_SERVER_OF = {"password": "server", "test_password": "test_server", "also_password": "also_server"}
 
 
 def allowed(name: str) -> bool:
@@ -59,6 +61,8 @@ def strip(data: dict) -> dict:
     for st in data.get("stations") or []:
         for key in STATION_SECRETS:
             st[key] = ""
+        for key in _SERVER_OF.values():  # one written into the address, too
+            st[key] = without_password(str(st.get(key) or ""))
         for p in st.get("presenters") or []:
             p["password"] = ""
     return data
@@ -83,11 +87,17 @@ def keep_ours(data: dict, here) -> dict:
         ours = here.station(st.get("id")) if isinstance(st, dict) else None
         if ours is None:
             continue
+        for server in _SERVER_OF.values():
+            theirs = str(st.get(server) or "")
+            if not address_password(theirs) and address_password(getattr(ours, server)) \
+                    and same_server(theirs, getattr(ours, server)):
+                st[server] = getattr(ours, server)  # ours, with its password written in
         for key in STATION_SECRETS:
             if st.get(key) or not getattr(ours, key):
                 continue
-            if key == "also_password" and not same_server(str(st.get("also_server") or ""), ours.also_server):
-                continue  # another second server: ours isn't its password
+            server = _SERVER_OF.get(key)
+            if server and not same_server(str(st.get(server) or ""), getattr(ours, server)):
+                continue  # another server: ours isn't its password (and isn't to be sent there)
             st[key] = getattr(ours, key)
         had = {p.get("id"): p.get("password") for p in ours.presenters}
         for p in st.get("presenters") or []:
@@ -100,6 +110,7 @@ def has_passwords(data: dict) -> bool:
     alerts = data.get("alerts") if isinstance(data.get("alerts"), dict) else {}
     return any(data.get(k) for k in APP_SECRETS) or bool(alerts.get("smtp_password")) or any(
         any(st.get(k) for k in STATION_SECRETS) or any(p.get("password") for p in st.get("presenters") or [])
+        or any(address_password(str(st.get(k) or "")) for k in _SERVER_OF.values())
         for st in data.get("stations") or [] if isinstance(st, dict))
 
 
@@ -130,7 +141,8 @@ def describe(data: dict, out: dict[str, bytes], home: Path | str | None = None) 
     stations = [st for st in data.get("stations") or [] if isinstance(st, dict)]
     return {
         "stations": [str(st.get("name") or "") for st in stations],
-        "weeks": sum(1 for name in out if name.startswith("weeks/")),
+        # (a week's earlier versions, 013-v2.xml, are the same week)
+        "weeks": len({m.groups() for name in out if (m := _WEEK_FILE.fullmatch(name))}),
         "logos": sum(1 for name in out if name.startswith("logos/")),
         "passwords": has_passwords(data),
         # where its own weeks were, to put them in this computer's (restore)
@@ -200,8 +212,11 @@ def restore(app, contents: kit.Contents, now: _dt.datetime | None = None) -> dic
     """Replace Station Server's settings, logos and Station Studio's weeks
     with the backup's (every station off air), after saving what's here.
     What happened, in words."""
-    app.check_restorable()
-    saved = kit.save_before(app.store.home / "backups", lambda out: _pack_here(app, out, now), now)
+    saved: list[Path] = []
+
+    def before() -> None:  # once nothing else can change (restore_settings)
+        saved.append(kit.save_before(app.store.home / "backups", lambda out: _pack_here(app, out, now), now))
+
     home = contents.about.get("home") if isinstance(contents.about.get("home"), str) else None
     data = contents.json(CONFIG)
     for st in data.get("stations") or []:
@@ -209,5 +224,11 @@ def restore(app, contents: kit.Contents, now: _dt.datetime | None = None) -> dic
             st["playlist"] = moved_home(st["playlist"], home, app.store.home)
     weeks = {name[len("weeks/"):]: blob for name, blob in contents.files.items() if name.startswith("weeks/")}
     logos = {name[len("logos/"):]: blob for name, blob in contents.files.items() if name.startswith("logos/")}
-    notes = app.restore_settings(data, contents.files.get(WEEKS), weeks, logos)
-    return {"saved": str(saved), "notes": notes}
+    try:
+        notes = app.restore_settings(data, contents.files.get(WEEKS), weeks, logos, before=before)
+    except OSError as exc:
+        if not saved:
+            raise BackupError(f"What's here couldn't be saved first ({exc}), so nothing was restored.") from exc
+        raise BackupError(f"Restoring stopped part way: {exc}. What was here before is saved as a "
+                          f"backup, to restore instead: {saved[0]}") from exc
+    return {"saved": str(saved[0]), "notes": notes}
