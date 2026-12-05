@@ -265,6 +265,7 @@ def test_restoring_another_email_account_asks_for_its_password(here, tmp_path):
     restored = backup.restore(tmp_path / "theirs.zip", here)
     assert json.loads(config(here, "email")) == {**EMAIL, "user": "someone@else.com", "password": ""}
     assert restored.notes == ["Enter your email password again in Settings › Email: this backup left it out."]
+    assert restored.about.email_password and not restored.about.passwords
 
 
 def test_restored_schedules_dont_make_up_the_weeks_since(here, tmp_path):
@@ -744,6 +745,7 @@ def test_include_passwords_puts_the_email_password_in(here, tmp_path):
     elsewhere = studio(tmp_path / "elsewhere.db", stations=("starter",))  # no email account set up there
     restored = backup.restore(tmp_path / "b.zip", elsewhere)
     assert json.loads(config(elsewhere, "email")) == EMAIL and restored.notes == []
+    assert restored.about.passwords and not restored.about.email_password  # as inspect said
     # without one to include, it says so
     assert not backup.make(studio(tmp_path / "plain.db"), tmp_path / "p.zip", password=True).passwords
 

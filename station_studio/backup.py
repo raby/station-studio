@@ -410,6 +410,8 @@ def restore(upload: Path, database: Path, *, now: _dt.datetime | None = None) ->
         about = _check(incoming)
         about.created = manifest.get("created") if isinstance(manifest.get("created"), str) else None
         about.version = manifest.get("version") if isinstance(manifest.get("version"), str) else None
+        about.email_password = bool(manifest.get("email_password"))
+        about.passwords = _has_password(incoming)  # as inspect says it
         try:
             if about.older:
                 _update(incoming)
