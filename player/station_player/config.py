@@ -407,6 +407,14 @@ class ConfigStore:
             or cfg.defaults_offered != data.get("defaults_offered")  # a new built-in station was added
         return cfg
 
+    def reload(self) -> Config:
+        """Read config.json again (written anew by a restore, backup.py),
+        tidied as at start, and saved if that changed it."""
+        self.config = self._read()
+        if self._needs_save:
+            self.save()
+        return self.config
+
     def save(self) -> None:
         with self._lock:
             self.home.mkdir(parents=True, exist_ok=True)

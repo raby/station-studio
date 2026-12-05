@@ -19,6 +19,7 @@ import re
 import socket
 import socketserver
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -33,6 +34,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urljoin, urlparse
 
 from station_player import __version__, loudness, myplaylists, pagescript, picks, qr, radio, remote, selfupdate, setup, updates
+from station_appkit import backup as kit
 from station_appkit import macmove
 from station_appkit import report as problem_report
 from station_appkit.selfupdate import install_kind
@@ -257,6 +259,8 @@ class PlayerApp:
         self.remote_error: str | None = None
         self.remote_commands: list[dict] = []
         self.player_status: dict = {}
+        # Settings › Backup: the backup chosen to restore, said what's in it first.
+        self.backup_waiting = kit.Waiting()
         self._window_asked = 0.0
         # The computer's own folder / file windows, and where suggestions
         # look for music (both swapped in tests).
@@ -821,6 +825,50 @@ class PlayerApp:
                 self.remote_error = None
         if running is not None and not cfg.remote:
             running.stop()
+
+    def restore_settings(self, data: dict, playlists: bytes | None, logos: dict[str, bytes]) -> list[str]:
+        """Settings › Backup (backup.py): the backup's settings, My
+        playlists and logos in place of these, without a restart: the
+        library read again, the phone remote started, stopped or moved to
+        match. Anything to tell the person, in words."""
+        notes: list[str] = []
+        for name, image in logos.items():
+            try:
+                self.logos.save(image)  # named by what's in it: the name it had
+            except ValueError:
+                logger.warning("A logo in the backup isn't a picture, so it was left out: %s", name)
+        with self._lock:
+            before = self.store.config
+            given = dict(data)
+            if not given.get("remote_token") and before.remote_token:
+                given["remote_token"] = before.remote_token  # this player's: a phone paired stays paired
+            mine = self.my_playlists.path
+            if mine is not None:
+                if playlists is None:
+                    mine.unlink(missing_ok=True)
+                else:
+                    kit.write_file(mine, playlists)
+                self.my_playlists = myplaylists.PlaylistStore(mine)
+            kit.write_file(self.store.path, json.dumps(given, indent=2).encode("utf-8"))
+            cfg = self.store.reload()  # tidied as at start: new built-in stations offered, say
+            if cfg.remote and not cfg.remote_token:
+                cfg.remote_token = remote.new_token()
+                self.store.save()
+            if cfg.remote and cfg.remote_token != before.remote_token and before.remote:
+                notes.append("The phone remote has another link now: pair your phone again in "
+                             "Settings › Phone remote.")
+            self._snooze = None
+            self._generation += 1
+        if not cfg.studio:
+            self.recorder.stop_all()
+        running = self.remote_server
+        if running is not None and (not cfg.remote or running.port != cfg.remote_port):
+            with self._lock:
+                self.remote_server = None
+            running.stop()
+        self.apply_remote()
+        self._rebuild()
+        return notes
 
     def car_link(self) -> str:
         """The link to the car page with this player's stations in it
@@ -1523,6 +1571,64 @@ def make_handler(app: PlayerApp):
         def _error(self, status, message):
             self._send_json({"error": message}, status)
 
+        # ---- Settings › Backup (backup.py) ----------------------------------
+
+        def _inspect_backup(self):
+            """A backup uploaded (the file itself as the body): what's in
+            it, checked through, waiting to be restored."""
+            from station_player import backup
+
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if not 0 < length <= backup.MAX_BYTES:
+                return self._error(HTTPStatus.BAD_REQUEST, "That's too big to be a Station Player backup"
+                                   if length > 0 else "Choose a backup to restore")
+            name = parse_qs(urlparse(self.path).query).get("name", [None])[0]
+            with tempfile.TemporaryDirectory(prefix="station-player-restore-", ignore_cleanup_errors=True) as work:
+                upload = Path(work) / "upload"
+                with open(upload, "wb") as out:
+                    remaining = length
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(1 << 20, remaining))
+                        if not chunk:
+                            return self._error(HTTPStatus.BAD_REQUEST, "The backup didn't all arrive: try again")
+                        out.write(chunk)
+                        remaining -= len(chunk)
+                try:
+                    contents = backup.read(upload)
+                except kit.BackupError as exc:
+                    return self._error(HTTPStatus.BAD_REQUEST, str(exc))
+            try:
+                upload_id = app.backup_waiting.put(contents)
+            except kit.BackupError as exc:  # one's being restored
+                return self._error(HTTPStatus.CONFLICT, str(exc))
+            return self._send_json({"id": upload_id, **backup.what(contents, name)})
+
+        def _backup(self, path: str, data: dict):
+            from station_player import backup
+
+            upload_id = str(data.get("id") or "")
+            try:
+                if path == "/api/backup/forget":
+                    app.backup_waiting.forget(upload_id)
+                    return self._send_json({"ok": True})
+                if path != "/api/backup/restore":
+                    return self._error(HTTPStatus.NOT_FOUND, "Not found")
+                contents = app.backup_waiting.take(upload_id)
+            except kit.BackupError as exc:
+                return self._error(HTTPStatus.CONFLICT, str(exc))
+            restored = False
+            try:
+                result = backup.restore(app, contents)
+                restored = True
+            except kit.BackupError as exc:
+                return self._error(HTTPStatus.BAD_REQUEST, str(exc))
+            finally:
+                app.backup_waiting.release(restored)
+            return self._send_json({"about": backup.what(contents), **result})
+
         def _read_json(self) -> dict:
             length = int(self.headers.get("Content-Length") or 0)
             if length < 0 or length > 1_000_000:
@@ -1598,6 +1704,17 @@ def make_handler(app: PlayerApp):
             if path == "/api/inbox":
                 only = parse_qs(urlparse(self.path).query).get("only", [None])[0]
                 return self._send_json(app.inbox(only if only in ("station", "notice") else None))
+            if path == "/api/backup":
+                from station_player import backup
+
+                passwords = parse_qs(urlparse(self.path).query).get("passwords", [""])[0] in ("1", "true")
+                try:
+                    body = backup.make(app, passwords=passwords)
+                except (kit.BackupError, OSError) as exc:
+                    return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, str(exc))
+                # (_send_download puts the .zip on)
+                return self._send_download(body, kit.file_name(backup.APP).removesuffix(".zip"), "zip",
+                                           "application/zip")
             if path == "/api/playlog.csv":
                 q = parse_qs(urlparse(self.path).query)
                 try:
@@ -1840,8 +1957,12 @@ def make_handler(app: PlayerApp):
             if self.headers.get(API_HEADER) != "1":
                 return self._error(HTTPStatus.FORBIDDEN, f"Missing {API_HEADER} header")
             path = urlparse(self.path).path
+            if path == "/api/backup/inspect":
+                return self._inspect_backup()
             try:
                 data = self._read_json()
+                if path.startswith("/api/backup/"):
+                    return self._backup(path, data)
                 if path == "/api/rescan":
                     app.rescan()
                 elif path == "/api/sources":

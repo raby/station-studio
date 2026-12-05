@@ -110,6 +110,11 @@ const HELP = [
     "Something not working, or not as it should? Report it on GitHub, where Station Player is made. The button opens a new report with this copy's version and your computer already filled in: say what happened, what you expected, and how to make it happen again.",
     "You'll need a free GitHub account. If something went wrong, the log file helps: have a look before you attach it, as it lists the names of files and folders Station Player has used.",
   ], () => reportActions()],
+  ["backup", "Backing up", [
+    [["Settings › Backup"], " downloads a backup: one file with Station Player's settings (your music folders and playlists, radio stations, alarms, how it plays and looks), My playlists and the stations' logos. Not the music itself, recordings or the play log."],
+    [["Restore from a backup…"], " says what's in the one you choose before anything changes. Restoring replaces those with the backup's, after saving what's here as a backup in Station Player's backups folder, so you can go back. Moving to another computer? Copy your music across too, and change where it is in Settings › Music if it's somewhere else there."],
+    ["The phone remote's link is left out unless you tick ", ["Include passwords"], " (then keep the file somewhere safe); without it, pair your phone again on the other computer."],
+  ]],
   ["install", "Installing it on another computer", [
     ["On a Mac: download ", ["Station Player for Mac"], " from the download page, open it and drag Station Player into Applications (opened from the download instead, it offers to move itself there). The first time you open it, macOS says it can't check it for malicious software, because it comes from a person rather than the App Store: open ", ["System Settings › Privacy & Security"], ", scroll down and press ", ["Open Anyway"], ". You only do this once."],
     ["On Windows: download ", ["Station Player for Windows"], " and run it. If Windows says it protected your PC, press ", ["More info"], " then ", ["Run anyway"], ". It installs for you alone, with no administrator password, and puts Station Player in the Start menu."],
