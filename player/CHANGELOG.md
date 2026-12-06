@@ -7,6 +7,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-05
+
+Back up Station Player's settings as one file, and restore them here or on another computer.
+
 ### Added
 
 - Settings › Backup: download a backup of Station Player's settings (your
