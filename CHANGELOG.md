@@ -6,6 +6,14 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Security
+
+- The web UI's SvelteKit (2.70.4), its static adapter (3.0.11) and the
+  cookie library under it (0.7) are updated, clearing four npm
+  advisories. Four left need SvelteKit 3; they're about running a
+  SvelteKit server (remote functions, form actions, prerendered pages),
+  which Studio's web UI doesn't do: it's built as plain files.
+
 ## [1.31.0] - 2026-12-05
 
 Back up everything in Studio as one file, and restore it here or on another computer.
