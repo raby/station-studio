@@ -567,3 +567,19 @@ def test_asking_whats_on_the_port_lets_a_404_go_closed():
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_the_mac_window_opens_in_the_saved_appearance(monkeypatch, tmp_path):
+    import types
+
+    monkeypatch.setenv("STATION_STUDIO_HOME", str(tmp_path))
+    got = {}
+    fake = types.SimpleNamespace(run=lambda base, **kw: got.update(kw) or 0)
+    monkeypatch.setitem(sys.modules, "station_studio.macwindow", fake)
+    import station_studio
+    monkeypatch.setattr(station_studio, "macwindow", fake, raising=False)
+    assert desktop._own_mac_window("http://127.0.0.1:8001/") == 0
+    assert got["appearance"] == "dark"  # none saved: the default
+    appsettings.save(tmp_path, {"appearance": "system"})
+    desktop._own_mac_window("http://127.0.0.1:8001/")
+    assert got["appearance"] == "system"

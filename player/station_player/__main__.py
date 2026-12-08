@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from station_player import __version__, updates
-from station_player.config import ConfigStore, get_home
+from station_player.config import PREF_CHOICES, ConfigStore, get_home
 from station_player.window import mac_app_bundle, open_ui
 from station_player.desktop import URL_SCHEME, Desktop, app_executable, bundled, link_opens_window
 from station_player.httperrors import closing_errors
@@ -259,10 +259,23 @@ def _offer_move(url: str) -> bool:
     return macmove.offer(APP, mac_app_bundle(), quit_running=lambda: _running_instance(url) and _quit_instance(url))
 
 
+def _saved_appearance(home: Path | None = None) -> str | None:
+    """Settings › App › Appearance as last saved, for the Mac window to
+    open in (None when none was chosen: theme.js's default). Read from the
+    file, not through ConfigStore, which may write it as it opens."""
+    try:
+        data = json.loads(((home or get_home()) / "config.json").read_text(encoding="utf-8"))
+        choice = (data.get("prefs") or {}).get("appearance")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return choice if choice in PREF_CHOICES["appearance"] else None
+
+
 def _own_mac_window(url: str) -> int:
     from station_player import macwindow  # needs PyObjC, which only the Mac app carries
     return macwindow.run(url, quit_server=lambda: _quit_instance(url),
-                         open_files=lambda paths: _open_with(url, paths), bundle=mac_app_bundle())
+                         open_files=lambda paths: _open_with(url, paths), bundle=mac_app_bundle(),
+                         appearance=_saved_appearance())
 
 
 def _show(url: str, store: ConfigStore | None = None) -> None:

@@ -515,3 +515,12 @@ def test_send_station_closes_the_players_error(monkeypatch, capsys):
     assert not cli._send_station("http://127.0.0.1:1/", "http://radio.example/stream")
     assert "No such station" in capsys.readouterr().err
     assert len(bodies) == 1 and bodies[0].closed
+
+
+def test_the_mac_window_opens_in_the_appearance_last_saved(tmp_path):
+    assert cli._saved_appearance(tmp_path) is None  # no settings yet: theme.js's default
+    (tmp_path / "config.json").write_text(json.dumps({"prefs": {"appearance": "light"}}))
+    assert cli._saved_appearance(tmp_path) == "light"
+    for junk in ('{"prefs": {"appearance": "neon"}}', '{"prefs": []}', '[]', "not json", '{"prefs": {}}'):
+        (tmp_path / "config.json").write_text(junk)
+        assert cli._saved_appearance(tmp_path) is None, junk

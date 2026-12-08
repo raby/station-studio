@@ -2639,23 +2639,23 @@ def test_appearance_is_dark_by_default_and_can_match_the_computer(page):
 
 def test_choosing_light_or_dark_overrides_the_computer_and_is_kept(page, player, browser):
     app, url, _ = player
-    page.emulate_media(color_scheme="light")
+    page.emulate_media(color_scheme="dark")
     open_settings(page, "app")
-    page.get_by_label("Appearance").select_option("dark")
-    assert page.evaluate("document.documentElement.dataset.theme") == "dark"
-    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()") == "#0e1013"
+    page.get_by_label("Appearance").select_option("light")
+    assert page.evaluate("document.documentElement.dataset.theme") == "light"
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()") == "#f6f5f2"
     deadline = time.time() + 5
-    while app.prefs().get("appearance") != "dark" and time.time() < deadline:
+    while app.prefs().get("appearance") != "light" and time.time() < deadline:
         time.sleep(0.05)
-    assert app.prefs()["appearance"] == "dark"
-    # A window of its own with nothing stored, on a light computer: dark.
-    ctx = browser.new_context(color_scheme="light")
+    assert app.prefs()["appearance"] == "light"
+    # A window of its own with nothing stored, on a dark computer: light.
+    ctx = browser.new_context(color_scheme="dark")
     try:
         other = ctx.new_page()
         other.goto(url)
         other.wait_for_function("() => typeof S !== 'undefined' && S.lib && launch.ready")
-        assert other.evaluate("document.documentElement.dataset.theme") == "dark"
-        assert other.evaluate("stationTheme.get()") == "dark"
+        assert other.evaluate("document.documentElement.dataset.theme") == "light"
+        assert other.evaluate("stationTheme.get()") == "light"
     finally:
         ctx.close()
 

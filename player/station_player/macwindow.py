@@ -205,8 +205,8 @@ class PlayerAppWindow(_mac.StationAppWindow):
         AppHelper.callLater(3, go, 0)
 
 
-def run(url: str, quit_server, open_files, bundle: Path | None = None) -> int:
+def run(url: str, quit_server, open_files, bundle: Path | None = None, appearance: str | None = None) -> int:
     """Show the player at `url` in the app's own window until it quits.
     `quit_server()` stops the player; `open_files(paths)` hands it files
     from Open With."""
-    return _mac.run(PlayerAppWindow, url, quit_server, bundle=bundle, open_files=open_files)
+    return _mac.run(PlayerAppWindow, url, quit_server, bundle=bundle, open_files=open_files, appearance=appearance)

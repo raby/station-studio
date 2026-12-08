@@ -287,6 +287,20 @@ def test_the_page_sets_the_windows_appearance(mac):
     win.window.setAppearance_.assert_called_with(None)
 
 
+def test_the_window_opens_in_the_saved_appearance(mac):
+    """Before the page says, so a light Mac's window doesn't open light
+    and then turn dark (dark when none is given, as theme.js has it)."""
+    named = mac.AppKit.NSAppearance.appearanceNamed_
+    window(mac).buildWindow()
+    named.assert_called_with(mac.AppKit.NSAppearanceNameDarkAqua)
+    win = window(mac, appearance="light")
+    win.buildWindow()
+    named.assert_called_with(mac.AppKit.NSAppearanceNameAqua)
+    win = window(mac, appearance="system")
+    win.buildWindow()
+    win.window.setAppearance_.assert_called_with(None)  # the Mac's
+
+
 # ---- Move to Applications (station_appkit/macmove.py) -------------------------------
 
 def make_bundle(folder):
