@@ -8,9 +8,10 @@ this project uses semantic versioning.
 
 ### Changed
 
-- Dark is the default appearance, for a new install and for one with
-  no appearance saved yet. One that has saved settings keeps what they
-  say (for most, Match the computer); Settings › Appearance changes it.
+- Dark is the default appearance. A new install opens dark, as does one
+  whose saved settings don't name an appearance. One whose settings do
+  keeps it: settings saved since appearances came in name one, Match the
+  computer unless another was chosen. Settings › Appearance changes it.
 
 ### Security
 
