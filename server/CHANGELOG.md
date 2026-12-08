@@ -8,6 +8,12 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Changed
+
+- Dark is the default appearance, for a new install and for one with
+  no appearance saved yet. One that has saved settings keeps what they
+  say (for most, Match the computer); Settings › App › Appearance changes it.
+
 ## [0.30.0] - 2026-12-05
 
 Back up Station Server's settings and stations as one file, and restore them here or on another computer.

@@ -10,14 +10,14 @@ from station_studio import appsettings
 
 
 def test_settings_default_and_keep_only_what_they_know(tmp_path):
-    assert appsettings.load(tmp_path) == {"own_window": True, "check_updates": True, "appearance": "system"}
+    assert appsettings.load(tmp_path) == {"own_window": True, "check_updates": True, "appearance": "dark"}
     (tmp_path / "app-settings.json").write_text("not json")
     assert appsettings.load(tmp_path) == appsettings.DEFAULTS
     (tmp_path / "app-settings.json").write_text(
         '{"own_window": "no", "check_updates": false, "appearance": "purple", "x": true}')
-    assert appsettings.load(tmp_path) == {"own_window": True, "check_updates": False, "appearance": "system"}
+    assert appsettings.load(tmp_path) == {"own_window": True, "check_updates": False, "appearance": "dark"}
     assert appsettings.save(tmp_path / "new", {"own_window": False, "check_updates": None, "x": 1}) \
-        == {"own_window": False, "check_updates": True, "appearance": "system"}
+        == {"own_window": False, "check_updates": True, "appearance": "dark"}
     assert appsettings.load(tmp_path / "new")["own_window"] is False
 
 
@@ -40,7 +40,7 @@ def test_appearance_api_is_there_however_studio_was_started(tmp_path, monkeypatc
     monkeypatch.setenv("STATION_STUDIO_HOME", str(tmp_path))
     monkeypatch.setenv("STATION_STUDIO_SKIP_AUTO_SEED", "1")
     with TestClient(app, base_url="http://localhost") as client:
-        assert client.get("/api/appearance").json() == {"appearance": "system"}
+        assert client.get("/api/appearance").json() == {"appearance": "dark"}
         r = client.put("/api/appearance", json={"appearance": "light"})
         assert r.status_code == 200 and r.json() == {"appearance": "light"}
         assert client.get("/api/appearance").json() == {"appearance": "light"}

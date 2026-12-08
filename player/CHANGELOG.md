@@ -7,6 +7,12 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Changed
+
+- Dark is the default appearance: Station Player opens dark unless an
+  appearance was chosen in Settings › App › Appearance, where Match the
+  computer is still one of the choices.
+
 ## [0.31.0] - 2026-12-05
 
 Back up Station Player's settings as one file, and restore them here or on another computer.

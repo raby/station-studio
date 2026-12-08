@@ -2622,15 +2622,19 @@ def test_catching_up_shows_a_new_start_page(page, player):
 
 # ---- Settings › App › Appearance ------------------------------------------
 
-def test_appearance_matches_the_computer_by_default(page):
+def test_appearance_is_dark_by_default_and_can_match_the_computer(page):
     theme = "() => document.documentElement.dataset.theme === '%s'"
     bg = "getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()"
     page.emulate_media(color_scheme="light")
-    page.wait_for_function(theme % "light")  # the computer's change comes as an event
+    page.wait_for_timeout(200)  # (the computer's change would come as an event)
+    assert page.evaluate("document.documentElement.dataset.theme") == "dark"  # nothing chosen: dark
+    assert page.evaluate(bg) == "#0e1013"
+    open_settings(page, "app")
+    page.get_by_label("Appearance").select_option("system")
+    page.wait_for_function(theme % "light")  # now it follows the computer
     assert page.evaluate(bg) == "#f6f5f2"
     page.emulate_media(color_scheme="dark")
     page.wait_for_function(theme % "dark")
-    assert page.evaluate(bg) == "#0e1013"
 
 
 def test_choosing_light_or_dark_overrides_the_computer_and_is_kept(page, player, browser):
@@ -2695,10 +2699,10 @@ def test_the_mac_apps_window_is_told_the_appearance(browser, player):
           window.webkit = { messageHandlers: { stationApp: { postMessage: (m) => window.told.push(m) } } };""")
         pg.goto(url)
         pg.wait_for_function("() => typeof S !== 'undefined' && S.lib && launch.ready")
-        assert pg.evaluate("told.filter((m) => m.startsWith('appearance:'))")[0] == "appearance:system"
+        assert pg.evaluate("told.filter((m) => m.startsWith('appearance:'))")[0] == "appearance:dark"  # the default
         open_settings(pg, "app")
-        pg.get_by_label("Appearance").select_option("dark")
-        assert pg.evaluate("told.filter((m) => m.startsWith('appearance:')).at(-1)") == "appearance:dark"
+        pg.get_by_label("Appearance").select_option("system")
+        assert pg.evaluate("told.filter((m) => m.startsWith('appearance:')).at(-1)") == "appearance:system"
     finally:
         ctx.close()
 

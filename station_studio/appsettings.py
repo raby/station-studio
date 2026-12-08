@@ -21,7 +21,7 @@ from station_appkit.login import Login as _Login
 from station_studio import selfupdate
 from station_studio.appinfo import APP
 
-DEFAULTS = {"own_window": True, "check_updates": True, "appearance": "system"}
+DEFAULTS = {"own_window": True, "check_updates": True, "appearance": "dark"}
 # Settings that are a choice rather than on or off: their choices.
 CHOICES = {"appearance": ("system", "light", "dark")}
 
