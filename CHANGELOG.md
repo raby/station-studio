@@ -13,9 +13,10 @@ this project uses semantic versioning.
   keeps it: settings saved since appearances came in name one, Match the
   computer unless another was chosen. Settings › Appearance changes it.
 - Every week by itself (now without its comma) says what comes next:
-  which week it'll make, when, and the days that week plays: from the
-  Monday after (when Station Server starts a new week), or that week for
-  one made on a Monday.
+  which week it'll make and when, and, for a schedule on a Sunday or a
+  Monday, the days that week plays. Midweek that depends on what Station
+  Server's done lately, so it says the week goes on air at Station
+  Server's next week start.
 
 ### Security
 

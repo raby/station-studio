@@ -41,12 +41,13 @@ def _view(db: Session, slug: str, scheduler: Scheduler) -> dict:
     nxt = None
     if schedule.on:
         at = sched.next_due(schedule, now)
-        first, last = sched.plays(at)
+        days = sched.plays(at)
         nxt = {"at": at.isoformat(timespec="minutes"),
                # Which week, as things stand now: none for the week after
                # Station Server's on air, known only when it's asked then.
                "week": next_week_here(db, _station(db, slug)) if schedule.week == "next" else None,
-               "plays": [first.isoformat(), last.isoformat()]}
+               # The days it plays, where that's certain (made on a Sunday or Monday).
+               "plays": [d.isoformat() for d in days] if days else None}
     return {
         "schedule": {"on": schedule.on, "day": schedule.day, "time": schedule.time,
                      "week": schedule.week, "send": schedule.send, "email": schedule.email,

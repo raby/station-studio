@@ -2190,8 +2190,10 @@ export interface ScheduleNext {
   /** The week it'll make, as things stand; null for the week after
    *  Station Server's on air (known only when it's asked, then). */
   week: number | null;
-  /** The days that week plays (ISO dates): Monday to Sunday after it. */
-  plays: [string, string];
+  /** The days that week plays (ISO dates, Monday to Sunday), where
+   *  that's certain: made on a Sunday or a Monday. Midweek it depends on
+   *  what Station Server's done lately (engine/schedule.py's plays). */
+  plays: [string, string] | null;
 }
 
 export interface ScheduleView {

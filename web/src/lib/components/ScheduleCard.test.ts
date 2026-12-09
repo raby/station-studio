@@ -42,7 +42,7 @@ function studio(opts: { first?: ScheduleView; later?: ScheduleView[]; target?: {
       if (opts.putFails) return json({ detail: 'The time is hours and minutes, like 19:00' }, 400);
       const s = JSON.parse(String(init.body)) as WeekSchedule;
       const next = { at: '2026-12-06T19:00+00:00', week: s.week === 'next' ? 13 : null,
-        plays: ['2026-12-07', '2026-12-13'] as [string, string] };
+        plays: s.day === 6 ? (['2026-12-07', '2026-12-13'] as [string, string]) : null };
       current = view({ ...current, schedule: s, next_at: s.on ? next.at : null, next: s.on ? next : null });
       return json(current);
     }
@@ -102,6 +102,18 @@ describe('Every week by itself', () => {
     await fireEvent.click(await findByTestId('sched-send'));
     const puts = calls.filter(([, i]) => i?.method === 'PUT').map(([, i]) => JSON.parse(String(i?.body)));
     expect(puts.at(-1)).toEqual({ ...OFF, week: 'after_on_air', send: true });
+  });
+
+  it('gives no dates midweek, where they depend on what Station Server did lately', async () => {
+    const { fetchFn } = studio();
+    const { findByTestId, queryByTestId } = render(Card, { props: { slug: 'rb', fetchFn } });
+    await fireEvent.click(await findByTestId('sched-on'));
+    await fireEvent.change(await findByTestId('sched-day'), { target: { value: '2' } });
+    await waitFor(() =>
+      expect(queryByTestId('sched-next')).toHaveTextContent(
+        /^Next: week 13, made .*, to go on air at Station Server's next week start\.$/,
+      ),
+    );
   });
 
   it("names no week number for the week after Station Server's on air", async () => {

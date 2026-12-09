@@ -338,6 +338,8 @@ def test_the_page_sees_and_changes_the_schedule(page):
     got = client.put("/api/stations/ts/schedule", json={"on": True, "day": 0, "time": "07:30",
                                                           "week": "after_on_air"}).json()
     assert got["next"]["week"] is None  # known only when Station Server's asked, then
+    got = client.put("/api/stations/ts/schedule", json={"on": True, "day": 2, "time": "19:00"}).json()
+    assert got["next"]["plays"] is None  # a Wednesday: depends on Station Server's recent weeks
     assert client.put("/api/stations/ts/schedule", json={"on": False}).json()["next"] is None
     r = client.put("/api/stations/ts/schedule", json={"on": True, "time": "25:00"})
     assert r.status_code == 400 and "hours and minutes" in r.json()["detail"]
