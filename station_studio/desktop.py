@@ -179,7 +179,8 @@ def _own_mac_window(base: str) -> int:
     from station_studio import macwindow  # needs PyObjC, which only the Mac app carries
     from station_studio.window import mac_app_bundle
 
-    return macwindow.run(base, quit_server=lambda: quit_instance(base), bundle=mac_app_bundle())
+    return macwindow.run(base, quit_server=lambda: quit_instance(base), bundle=mac_app_bundle(),
+                         appearance=appsettings.load(get_home())["appearance"])
 
 
 def _offer_move(base: str) -> bool:

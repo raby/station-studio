@@ -26,7 +26,7 @@ const isAppearance = (v: unknown): v is Appearance => v === 'system' || v === 'l
 
 /** What this window shows now. */
 export function currentAppearance(): Appearance {
-  return theme()?.get() ?? 'system';
+  return theme()?.get() ?? 'dark';
 }
 
 /** Show `choice` in this window (and keep it as this browser's copy). */

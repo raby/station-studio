@@ -24,6 +24,9 @@ const E2E_DIR = (process.env.STATION_STUDIO_E2E_DIR ??= path.join(
 // Per-run SQLite file; the backend command below wipes it on boot.
 const TEST_DB_PATH = path.join(E2E_DIR, 'test.db');
 
+// The backend's app home (app-settings.json, backups): see its command below.
+const E2E_HOME = path.join(E2E_DIR, 'home');
+
 // §16.2.3 c3 — throwaway stations dir for the e2e backend. The editor
 // EXPORT endpoint writes `stations/{slug}.json`; without this override
 // the e2e would litter the repo's committed `stations/`. A real server
@@ -57,7 +60,11 @@ export default defineConfig({
       // Playwright boots webServers before globalSetup runs, so a stale DB
       // file gets created/opened first and then deleted out from under the
       // connection pool, leaving queries to hit an empty file.
-      command: `rm -rf "${E2E_DIR}" && mkdir -p "${E2E_DIR}" && exec ${REPO_ROOT}/.venv/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 8001`,
+      // Its own app home too, so a run never reads this computer's Studio
+      // settings, with Appearance set to match the computer: the default
+      // is dark, and the tests check both themes by emulating the
+      // computer's (emulateMedia), light unless they say otherwise.
+      command: `rm -rf "${E2E_DIR}" && mkdir -p "${E2E_HOME}" && printf '{"appearance": "system"}' > "${E2E_HOME}/app-settings.json" && exec ${REPO_ROOT}/.venv/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 8001`,
       cwd: REPO_ROOT,
       url: 'http://127.0.0.1:8001/',
       reuseExistingServer: false,
@@ -65,6 +72,7 @@ export default defineConfig({
       stderr: 'pipe',
       timeout: 30_000,
       env: {
+        STATION_STUDIO_HOME: E2E_HOME,
         STATION_STUDIO_DB_URL: `sqlite:///${TEST_DB_PATH}`,
         STATION_STUDIO_STATIONS_DIR: TEST_STATIONS_DIR,
       },

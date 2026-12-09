@@ -193,6 +193,10 @@ class StationAppWindow(AppKit.NSObject):
         view.addObserver_forKeyPath_options_context_(self, "title", 0, None)
         win.setContentView_(view)
         self.window, self.webview = win, view
+        # In the appearance it was left in (dark when none was chosen, as
+        # theme.js has it), so a light Mac's window doesn't open light and
+        # turn dark once the page says so.
+        self.setAppearance(self.opts.get("appearance") or "dark")
         self.home()
 
     @objc.python_method
@@ -700,7 +704,9 @@ class StationAppWindow(AppKit.NSObject):
 
 def run(window_class, url: str, quit_server, bundle: Path | None = None, **options) -> int:
     """Show the app at `url` in its own window until it quits.
-    `quit_server()` stops the app; `options` are for the subclass."""
+    `quit_server()` stops the app; `options` are for the subclass, but for
+    `appearance`: Settings › Appearance as last saved, to open in ("system",
+    "light" or "dark"; dark when not given)."""
     application = AppKit.NSApplication.sharedApplication()
     application.setActivationPolicy_(AppKit.NSApplicationActivationPolicyRegular)
     delegate = window_class.alloc().initWithURL_options_(

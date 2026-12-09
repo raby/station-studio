@@ -277,6 +277,7 @@ describe('Settings › Appearance', () => {
     }) as unknown as typeof fetch;
     const { findByTestId, findByRole } = render(Page, { props: { fetchFn } });
     const select = (await findByTestId('appearance-select')) as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe('system'));  // the saved choice, not the default
     await fireEvent.change(select, { target: { value: 'light' } });
     expect(await findByRole('alert')).toHaveTextContent("Couldn't keep that: disk full");
     expect(select.value).toBe('system');

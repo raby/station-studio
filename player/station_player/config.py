@@ -163,7 +163,8 @@ def _stations(value) -> list[dict]:
 MAX_CROSSFADE = 12  # seconds; the page's crossfade slider goes up to this
 # Each preference's allowed values (a check, or the choices).
 PREF_CHOICES = {
-    # light or dark: "system" matches the computer (static/theme.js)
+    # light or dark ("dark" when none is chosen: static/theme.js's
+    # default); "system" matches the computer
     "appearance": ("system", "light", "dark"),
     "clock_face": ("digital", "analogue"),
     "start_page": ("radio", "home"),

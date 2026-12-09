@@ -400,16 +400,16 @@ def test_the_wheel_and_the_app_carry_the_changelog():
 
 def test_appearance_is_kept_and_checked(api, tmp_path):
     status, body = api("/api/state")
+    assert status == 200 and body["appearance"] == "dark"  # the default
+    status, body = api("/api/settings", {"appearance": "system"})
     assert status == 200 and body["appearance"] == "system"
-    status, body = api("/api/settings", {"appearance": "dark"})
-    assert status == 200 and body["appearance"] == "dark"
     saved = json.loads((tmp_path / "home" / "config.json").read_text())
-    assert saved["appearance"] == "dark"
-    assert ConfigStore(tmp_path / "home").config.appearance == "dark"
+    assert saved["appearance"] == "system"
+    assert ConfigStore(tmp_path / "home").config.appearance == "system"  # match the computer, kept
     # A bad one is refused before anything else in the request changes.
     status, body = api("/api/settings", {"open_window": False, "appearance": "neon"})
     assert status == 400 and "light or dark" in body["error"]
-    assert api.app.config.open_window is True and api.app.config.appearance == "dark"
+    assert api.app.config.open_window is True and api.app.config.appearance == "system"
 
 
 def test_an_appearance_the_file_doesnt_know_is_left_out(tmp_path):
@@ -417,4 +417,4 @@ def test_an_appearance_the_file_doesnt_know_is_left_out(tmp_path):
     home.mkdir()
     (home / "config.json").write_text(json.dumps({"appearance": "sepia", "open_window": False}))
     cfg = ConfigStore(home).config
-    assert (cfg.appearance, cfg.open_window) == ("system", False)
+    assert (cfg.appearance, cfg.open_window) == ("dark", False)  # the default

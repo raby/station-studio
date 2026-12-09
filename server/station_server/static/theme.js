@@ -1,7 +1,7 @@
 // Light or dark, set before the page is drawn (it's loaded in <head>).
 //
-// The app's Appearance setting: "system" (match the computer, the
-// default), "light" or "dark". Each app keeps it in its own settings and
+// The app's Appearance setting: "dark" (the default), "light" or
+// "system" (match the computer). Each app keeps it in its own settings and
 // tells this page with stationTheme.set() once it has them; this
 // browser's copy (under the key on this script's tag) covers the moment
 // before, so a window doesn't flash the wrong colours as it opens. Match
@@ -13,11 +13,11 @@
   const key = (document.currentScript && document.currentScript.dataset.key) || "appearance";
   const CHOICES = ["system", "light", "dark"];
   const computer = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
-  let choice = "system";
+  let choice = "dark";
   try {
     const saved = localStorage.getItem(key);
     if (CHOICES.includes(saved)) choice = saved;
-  } catch { /* storage switched off: match the computer */ }
+  } catch { /* storage switched off: the default */ }
 
   // This page, and any window it opens with a document of its own (Station
   // Player's mini player in Chrome and Edge): see follow() below.
@@ -60,7 +60,7 @@
       return () => docs.delete(doc);
     },
     set(next) {
-      choice = CHOICES.includes(next) ? next : "system";
+      choice = CHOICES.includes(next) ? next : "dark";
       try { localStorage.setItem(key, choice); } catch { /* still applies here */ }
       apply();
       tellWindow();

@@ -49,7 +49,7 @@ class StudioAppWindow(_mac.StationAppWindow):
         self.goTo("stations/new")
 
 
-def run(url: str, quit_server, bundle: Path | None = None) -> int:
+def run(url: str, quit_server, bundle: Path | None = None, appearance: str | None = None) -> int:
     """Show Station Studio at `url` in the app's own window until it
     quits. `quit_server()` stops Station Studio."""
-    return _mac.run(StudioAppWindow, url, quit_server, bundle=bundle)
+    return _mac.run(StudioAppWindow, url, quit_server, bundle=bundle, appearance=appearance)

@@ -390,8 +390,8 @@ class Config:
     stations: list[Station] = field(default_factory=list)
     open_window: bool = True
     check_updates: bool = True  # look for a new version once a day
-    # light or dark: "system" matches the computer (static/theme.js)
-    appearance: str = "system"
+    # "dark" (the default), "light", or "system" to match the computer (static/theme.js)
+    appearance: str = "dark"
     alerts: Alerts = field(default_factory=Alerts)
     # Phones and other computers on the network may see the stations and
     # put them on or off air, with this password (web.RemoteAccess).

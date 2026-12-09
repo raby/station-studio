@@ -264,11 +264,25 @@ def _offer_move(port: int, url: str) -> bool:
     return macmove.offer(APP, mac_app_bundle(), quit_running=quit_running)
 
 
+def _saved_appearance(home: Path | None = None) -> str | None:
+    """Settings › App › Appearance as last saved, for the Mac window to
+    open in (None when there's none: theme.js's default)."""
+    import json
+
+    from station_server.config import APPEARANCES, get_home
+    try:
+        choice = json.loads(((home or get_home()) / "config.json").read_text(encoding="utf-8")).get("appearance")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return choice if choice in APPEARANCES else None
+
+
 def _own_mac_window(url: str) -> int:
     """The Mac app is Station Server's window until Quit."""
     from station_server import macwindow  # needs PyObjC, which only the Mac app carries
     from station_server.window import mac_app_bundle
-    return macwindow.run(url, quit_server=lambda: _quit_server(url), bundle=mac_app_bundle())
+    return macwindow.run(url, quit_server=lambda: _quit_server(url), bundle=mac_app_bundle(),
+                         appearance=_saved_appearance())
 
 
 def _watch_for_updates(app, every: float = UPDATE_CHECK_EVERY, wait=None) -> None:

@@ -169,7 +169,7 @@ const PREFS = {
   shuffle: { local: "shuffle", read: (v) => v === "1", write: (on) => (on ? "1" : "0") },
   repeat: { local: "repeat", read: (v) => (["all", "one"].includes(v) ? v : "off"), write: String },
   // Light or dark: theme.js reads this browser's copy before the page draws.
-  appearance: { local: "appearance", read: (v) => (["light", "dark"].includes(v) ? v : "system"), write: String },
+  appearance: { local: "appearance", read: (v) => (["system", "light"].includes(v) ? v : "dark"), write: String },
 };
 
 // Keep one preference: this browser's copy now, the settings file in the

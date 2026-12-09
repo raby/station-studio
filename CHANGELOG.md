@@ -6,6 +6,13 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Dark is the default appearance. A new install opens dark, as does one
+  whose saved settings don't name an appearance. One whose settings do
+  keeps it: settings saved since appearances came in name one, Match the
+  computer unless another was chosen. Settings › Appearance changes it.
+
 ### Security
 
 - The web UI's SvelteKit (2.70.4), its static adapter (3.0.11) and the

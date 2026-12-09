@@ -109,7 +109,7 @@ def ask_for_local_network() -> None:
         session.dataTaskWithRequest_completionHandler_(req, lambda data, resp, err: None).resume()
 
 
-def run(url: str, quit_server, bundle: Path | None = None) -> int:
+def run(url: str, quit_server, bundle: Path | None = None, appearance: str | None = None) -> int:
     """Show Station Server at `url` in the app's own window until it
     quits. `quit_server()` stops Station Server."""
-    return _mac.run(ServerAppWindow, url, quit_server, bundle=bundle)
+    return _mac.run(ServerAppWindow, url, quit_server, bundle=bundle, appearance=appearance)

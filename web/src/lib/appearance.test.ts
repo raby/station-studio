@@ -23,8 +23,8 @@ describe('Settings › Appearance (theme.js and $lib/appearance)', () => {
     delete (window as unknown as { stationTheme?: unknown }).stationTheme;
   });
 
-  it('does nothing without theme.js (and says match the computer)', () => {
-    expect(currentAppearance()).toBe('system');
+  it('does nothing without theme.js (and says dark, the default)', () => {
+    expect(currentAppearance()).toBe('dark');
     showAppearance('light');
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
@@ -37,9 +37,9 @@ describe('Settings › Appearance (theme.js and $lib/appearance)', () => {
     showAppearance('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(localStorage.getItem('appearance')).toBe('dark');
-    // Anything else is match the computer.
+    // Anything else is the default, dark.
     showAppearance('purple' as never);
-    expect(currentAppearance()).toBe('system');
+    expect(currentAppearance()).toBe('dark');
   });
 
   it("theme.js keeps another window's document in step until it lets go", () => {

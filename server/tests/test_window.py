@@ -125,3 +125,12 @@ def test_the_same_or_a_newer_copy_is_left_alone(monkeypatch):
         monkeypatch.setattr(cli, "_running_state", lambda port, v=version: {"version": v, "stations": []})
         cli._replace_older(8770, "http://127.0.0.1:8770/")
     assert quits == []
+
+
+def test_the_mac_window_opens_in_the_appearance_last_saved(tmp_path):
+    assert cli._saved_appearance(tmp_path) is None  # no settings yet: theme.js's default
+    (tmp_path / "config.json").write_text('{"appearance": "system"}')
+    assert cli._saved_appearance(tmp_path) == "system"
+    for junk in ('{"appearance": "neon"}', '[]', "not json", "{}"):
+        (tmp_path / "config.json").write_text(junk)
+        assert cli._saved_appearance(tmp_path) is None, junk
