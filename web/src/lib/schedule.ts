@@ -16,6 +16,18 @@ export function clockText(iso: string | null | undefined): string {
   return `${date}, ${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
 }
 
+/** Days from Studio's computer ("2026-12-15", "2026-12-21") as
+ *  "Mon 15 Dec – Sun 21 Dec". */
+export function daysText(first: string, last: string): string {
+  const day = (iso: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+    if (!m) return iso;
+    const [, y, mo, d] = m.map(Number);
+    return new Date(y, mo - 1, d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  };
+  return `${day(first)} – ${day(last)}`;
+}
+
 /** What a run did, as a sentence. */
 export function runText(run: ScheduleRun): string {
   if (run.status === 'failed' || run.status === 'skipped') return run.message;

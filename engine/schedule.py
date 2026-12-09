@@ -158,6 +158,16 @@ def next_due(schedule: Schedule, now: datetime) -> datetime:
     return _on(schedule, last_due(schedule, now).date() + timedelta(days=7))
 
 
+def plays(made: datetime) -> tuple[date, date]:
+    """The days a week made at `made` plays: Monday to Sunday after it.
+    Station Server holds a new week until its next week start (Monday
+    00:00 unless that station's is set otherwise there), and Studio's
+    own weeks run Monday to Sunday. A week made on a Monday plays from
+    the Monday after: its own week has begun."""
+    start = made.date() + timedelta(days=7 - made.weekday())
+    return start, start + timedelta(days=6)
+
+
 def save(db: Session, slug: str, schedule: Schedule, now: datetime) -> Schedule:
     """Keep `slug`'s schedule. Turned on, or moved to another day or
     time, its times already past count as dealt with: it next runs at

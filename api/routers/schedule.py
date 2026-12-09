@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from api.deps import get_db
-from api.scheduler import Scheduler, get_scheduler
+from api.scheduler import Scheduler, get_scheduler, next_week_here
 from engine import schedule as sched
 from engine.models import Station
 
@@ -38,11 +38,21 @@ def _station(db: Session, slug: str) -> Station:
 def _view(db: Session, slug: str, scheduler: Scheduler) -> dict:
     now = scheduler.clock()
     schedule = sched.get(db, slug)
+    nxt = None
+    if schedule.on:
+        at = sched.next_due(schedule, now)
+        first, last = sched.plays(at)
+        nxt = {"at": at.isoformat(timespec="minutes"),
+               # Which week, as things stand now: none for the week after
+               # Station Server's on air, known only when it's asked then.
+               "week": next_week_here(db, _station(db, slug)) if schedule.week == "next" else None,
+               "plays": [first.isoformat(), last.isoformat()]}
     return {
         "schedule": {"on": schedule.on, "day": schedule.day, "time": schedule.time,
                      "week": schedule.week, "send": schedule.send, "email": schedule.email,
                      "notify": schedule.notify},
-        "next_at": sched.next_due(schedule, now).isoformat(timespec="minutes") if schedule.on else None,
+        "next_at": nxt["at"] if nxt else None,
+        "next": nxt,
         "running": scheduler.running(slug),
         "runs": sched.runs(db, slug),
         # Times are this computer's: say which, as a page in another

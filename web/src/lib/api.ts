@@ -2183,10 +2183,23 @@ export interface ScheduleRun {
   finished?: string;
 }
 
+/** The next run, while a schedule's on. */
+export interface ScheduleNext {
+  /** When (ISO, on Studio's computer's clock). */
+  at: string;
+  /** The week it'll make, as things stand; null for the week after
+   *  Station Server's on air (known only when it's asked, then). */
+  week: number | null;
+  /** The days that week plays (ISO dates): Monday to Sunday after it. */
+  plays: [string, string];
+}
+
 export interface ScheduleView {
   schedule: WeekSchedule;
   /** When it next runs (ISO); null when it's off. */
   next_at: string | null;
+  /** And what it'll make; null when it's off. */
+  next?: ScheduleNext | null;
   /** What it's doing now ("Generating week 13"), or null. */
   running: string | null;
   runs: ScheduleRun[];

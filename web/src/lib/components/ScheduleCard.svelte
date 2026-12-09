@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The station's page › Every week, by itself: a day and time each week
+   * The station's page › Every week by itself: a day and time each week
    * when Studio generates the station's next week, exports it (and, if
    * chosen, sends it to Station Server, emails it and tells the phone how
    * it went), and the runs so far with any
@@ -22,7 +22,7 @@
     type WeekSchedule,
   } from '$lib/api';
   import { getAppState, type AppState } from '$lib/desktopApp';
-  import { DAYS, clockText, runText, sentLine, whenText } from '$lib/schedule';
+  import { DAYS, clockText, daysText, runText, sentLine, whenText } from '$lib/schedule';
 
   export let slug: string;
   export let fetchFn: typeof fetch = (...args) => fetch(...args);
@@ -134,7 +134,7 @@
 
 {#if view && s}
   <section class="card" aria-labelledby="sched-heading" data-testid="schedule-card">
-    <h2 id="sched-heading">Every week, by itself</h2>
+    <h2 id="sched-heading">Every week by itself</h2>
 
     <label class="check on">
       <input
@@ -229,10 +229,19 @@
     <p class="hint">
       Each week is exported to the exports folder, where Station Player and Station Server find it{#if target.auto}, and
         sent to Station Server, as this station sends each week it exports{/if}. A week that's there already isn't made
-      again, so nothing you've edited is replaced. Times go by the clock of the computer Studio runs on{zone}.
+      again, so nothing you've edited is replaced. A week plays from the Monday after it's made, when Station Server starts
+      a new week (unless that station's week start is another day there). Times go by the clock of the computer Studio
+      runs on{zone}.
     </p>
 
-    {#if s.on && view.next_at}
+    {#if s.on && view.next}
+      <p data-testid="sched-next">
+        Next: <strong
+          >{view.next.week ? `week ${view.next.week}` : "the week after Station Server's on air"}</strong
+        >, made <strong>{clockText(view.next.at)}</strong>, to play
+        <strong>{daysText(...view.next.plays)}</strong>.
+      </p>
+    {:else if s.on && view.next_at}
       <p data-testid="sched-next">Next: <strong>{clockText(view.next_at)}</strong></p>
     {/if}
     {#if needsLogin}

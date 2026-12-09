@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ScheduleRun } from '$lib/api';
-import { clockText, runText, sentLine, whenText } from '$lib/schedule';
+import { clockText, daysText, runText, sentLine, whenText } from '$lib/schedule';
 
 function run(over: Partial<ScheduleRun> = {}): ScheduleRun {
   return {
@@ -17,6 +17,12 @@ describe('scheduled weeks, in words', () => {
     expect(clockText('2026-12-07T07:05:30+00:00')).toMatch(/, 07:05$/);
     expect(clockText(null)).toBe('');
     expect(clockText('soon')).toBe('soon');
+  });
+
+  it('says which days a week plays', () => {
+    expect(daysText('2026-12-07', '2026-12-13')).toMatch(/^Mon,? (7 Dec|Dec 7) – Sun,? (13 Dec|Dec 13)$/);
+    expect(daysText('2026-12-28', '2027-01-03')).toMatch(/(28 Dec|Dec 28) – .*(3 Jan|Jan 3)$/);
+    expect(daysText('soon', 'later')).toBe('soon – later');
   });
 
   it('says what a run did', () => {

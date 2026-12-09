@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Settings › Email: the person's own email account (its outgoing, SMTP,
-   * server), that a station's Every week, by itself emails each week
+   * server), that a station's Every week by itself emails each week
    * through (engine/week_email.py), as Station Server's alerts do. Send a
    * test checks it reaches them. The password is kept by Studio and never
    * comes back: a blank one keeps it.
@@ -98,7 +98,7 @@
 <section class="card" aria-labelledby="email-heading" data-testid="email-settings">
   <h2 id="email-heading">Email</h2>
   <p class="help first">
-    A station's <em>Every week, by itself</em> can email you each week it makes, with the week's playlist attached.
+    A station's <em>Every week by itself</em> can email you each week it makes, with the week's playlist attached.
     It's sent through your own email account, as Station Server's alerts are.
   </p>
 

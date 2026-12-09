@@ -328,6 +328,17 @@ def test_the_page_sees_and_changes_the_schedule(page):
     assert got["clock"] == {"now": "2026-12-02T12:00+00:00", "zone": "GMT"}
     got = client.put("/api/stations/ts/schedule", json={"on": True, "day": 0, "time": "07:30"}).json()
     assert got["schedule"]["on"] and got["next_at"] == "2026-12-07T07:30+00:00"
+    # Which week it'll make, and when that plays (a Monday's: the Monday after).
+    assert got["next"] == {"at": "2026-12-07T07:30+00:00", "week": 1, "plays": ["2026-12-14", "2026-12-20"]}
+    with Session() as s:
+        st = s.query(Station).filter_by(slug="ts").one()
+        s.add_all([Playlist(station_id=st.id, week=w, trace_id=f"t-{w}") for w in (12, 13)])
+        s.commit()
+    assert client.get("/api/stations/ts/schedule").json()["next"]["week"] == 14  # after the newest here
+    got = client.put("/api/stations/ts/schedule", json={"on": True, "day": 0, "time": "07:30",
+                                                          "week": "after_on_air"}).json()
+    assert got["next"]["week"] is None  # known only when Station Server's asked, then
+    assert client.put("/api/stations/ts/schedule", json={"on": False}).json()["next"] is None
     r = client.put("/api/stations/ts/schedule", json={"on": True, "time": "25:00"})
     assert r.status_code == 400 and "hours and minutes" in r.json()["detail"]
     assert client.get("/api/stations/nope/schedule").status_code == 404
