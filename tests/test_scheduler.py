@@ -328,8 +328,8 @@ def test_the_page_sees_and_changes_the_schedule(page):
     assert got["clock"] == {"now": "2026-12-02T12:00+00:00", "zone": "GMT"}
     got = client.put("/api/stations/ts/schedule", json={"on": True, "day": 0, "time": "07:30"}).json()
     assert got["schedule"]["on"] and got["next_at"] == "2026-12-07T07:30+00:00"
-    # Which week it'll make, and when that plays (a Monday's: the Monday after).
-    assert got["next"] == {"at": "2026-12-07T07:30+00:00", "week": 1, "plays": ["2026-12-14", "2026-12-20"]}
+    # Which week it'll make, and when that plays (made on a Monday: that week).
+    assert got["next"] == {"at": "2026-12-07T07:30+00:00", "week": 1, "plays": ["2026-12-07", "2026-12-13"]}
     with Session() as s:
         st = s.query(Station).filter_by(slug="ts").one()
         s.add_all([Playlist(station_id=st.id, week=w, trace_id=f"t-{w}") for w in (12, 13)])

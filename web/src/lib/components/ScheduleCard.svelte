@@ -229,8 +229,8 @@
     <p class="hint">
       Each week is exported to the exports folder, where Station Player and Station Server find it{#if target.auto}, and
         sent to Station Server, as this station sends each week it exports{/if}. A week that's there already isn't made
-      again, so nothing you've edited is replaced. A week plays from the Monday after it's made, when Station Server starts
-      a new week (unless that station's week start is another day there). Times go by the clock of the computer Studio
+      again, so nothing you've edited is replaced. Station Server puts a new week on air when its week starts (Monday,
+      unless that station's is set to another day there), or straight away if made on the Monday itself. Times go by the clock of the computer Studio
       runs on{zone}.
     </p>
 
@@ -241,8 +241,6 @@
         >, made <strong>{clockText(view.next.at)}</strong>, to play
         <strong>{daysText(...view.next.plays)}</strong>.
       </p>
-    {:else if s.on && view.next_at}
-      <p data-testid="sched-next">Next: <strong>{clockText(view.next_at)}</strong></p>
     {/if}
     {#if needsLogin}
       <p class="warn" data-testid="sched-login">

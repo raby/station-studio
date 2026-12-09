@@ -204,11 +204,14 @@ def test_an_unreadable_hold_is_taken_over(db):
     assert sched.hold(db, "serve", local(2026, 12, 2, 12, 0))
 
 
-def test_a_week_plays_monday_to_sunday_after_its_made():
+def test_which_days_a_scheduled_week_plays():
     """Station Server holds a new week until its next week start (Monday
-    00:00 by default), and Studio's weeks run Monday to Sunday."""
+    00:00 by default), and Studio's weeks run Monday to Sunday; but one
+    made on a Monday arrives after that week has begun with nothing new
+    to play, so it goes on straight away (weeks.py)."""
     d = lambda *a: datetime(*a).date()  # noqa: E731
     assert sched.plays(local(2026, 12, 6, 19, 0)) == (d(2026, 12, 7), d(2026, 12, 13))  # a Sunday evening
     assert sched.plays(local(2026, 12, 9, 12, 0)) == (d(2026, 12, 14), d(2026, 12, 20))  # midweek
-    assert sched.plays(local(2026, 12, 7, 7, 30)) == (d(2026, 12, 14), d(2026, 12, 20))  # a Monday: its week has begun
+    assert sched.plays(local(2026, 12, 7, 7, 30)) == (d(2026, 12, 7), d(2026, 12, 13))  # a Monday: straight away
+    assert sched.plays(local(2026, 12, 13, 23, 59)) == (d(2026, 12, 14), d(2026, 12, 20))  # Sunday night
     assert sched.plays(local(2026, 12, 27, 19, 0)) == (d(2026, 12, 28), d(2027, 1, 3))  # into the new year

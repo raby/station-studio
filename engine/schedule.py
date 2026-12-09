@@ -159,12 +159,16 @@ def next_due(schedule: Schedule, now: datetime) -> datetime:
 
 
 def plays(made: datetime) -> tuple[date, date]:
-    """The days a week made at `made` plays: Monday to Sunday after it.
-    Station Server holds a new week until its next week start (Monday
-    00:00 unless that station's is set otherwise there), and Studio's
-    own weeks run Monday to Sunday. A week made on a Monday plays from
-    the Monday after: its own week has begun."""
-    start = made.date() + timedelta(days=7 - made.weekday())
+    """The days a week made at `made` plays, Monday to Sunday (Studio's
+    weeks run Monday to Sunday). Station Server holds a new week until
+    its next week start (Monday 00:00 unless that station's is set
+    otherwise there), so a week made Tuesday to Sunday plays from the
+    Monday after. But a week start that passes with no new week to move
+    to leaves Server waiting, and the next week to arrive goes on
+    straight away (server/station_server/weeks.py): so a week made on a
+    Monday, each week, plays that week, from when it's made."""
+    monday = made.date() - timedelta(days=made.weekday())
+    start = monday if made.weekday() == 0 else monday + timedelta(days=7)
     return start, start + timedelta(days=6)
 
 
