@@ -195,12 +195,13 @@ jobs:
               echo "BtbN's latest ffmpeg isn't there just now; trying again in 30 s"
               sleep 30
             done
-            unzip -q -o "$RUNNER_TEMP/ffmpeg/$asset" -d "$RUNNER_TEMP/ffmpeg"
+            # (Python's unzip: Windows' runners no longer come with unzip)
+            python -m zipfile -e "$RUNNER_TEMP/ffmpeg/$asset" "$RUNNER_TEMP/ffmpeg"
             bin="$RUNNER_TEMP/ffmpeg/${asset%.zip}/bin"
           else
             curl -fsSL --retry 3 -o "$RUNNER_TEMP/ffmpeg/ffmpeg.zip" \
               "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffmpeg.zip"
-            unzip -o "$RUNNER_TEMP/ffmpeg/ffmpeg.zip" -d "$RUNNER_TEMP/ffmpeg/bin"
+            python -m zipfile -e "$RUNNER_TEMP/ffmpeg/ffmpeg.zip" "$RUNNER_TEMP/ffmpeg/bin"
             chmod +x "$RUNNER_TEMP/ffmpeg/bin/ffmpeg"
             bin="$RUNNER_TEMP/ffmpeg/bin"
           fi
