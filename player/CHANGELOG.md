@@ -12,6 +12,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 - Dark is the default appearance: Station Player opens dark unless an
   appearance was chosen in Settings › App › Appearance, where Match the
   computer is still one of the choices.
+- Home: "Your favourite stations" (was "Your stations"), the Rebirth
+  picks under "Rebirth exclusives" (was "From Rebirth"), and All
+  stations and Open Discover beside their headings rather than across a
+  wide window from them.
 
 ## [0.31.0] - 2026-12-05
 

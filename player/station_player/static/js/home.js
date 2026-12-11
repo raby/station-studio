@@ -86,17 +86,17 @@ function homeView() {
   const stations = S.lib.stations || [];
   const music = [...myPlaylists(), ...S.lib.playlists.filter((p) => p.kind !== "mine")].slice(0, 8);
   const section = (title, items, more) => items.length ? el("section", { class: "home-section" },
-    el("div", { class: "section-head" }, el("h2", {}, title), el("span", { class: "spacer" }), more || null),
+    // (the button beside its heading, not across a wide window from it)
+    el("div", { class: "section-head" }, el("h2", {}, title), more || null),
     el("div", { class: "tile-row" }, items)) : null;
   const seeAll = (label, view) => el("button", { type: "button", class: "btn small ghost", onclick: () => show(view) }, label);
   return el("div", { class: "home" },
     el("div", { class: "view-head" }, el("h1", {}, greeting())),
     picksSection(),
     section("Recently played", recent.slice(0, 8).map(stationTile)),
-    section("Your stations", stations.map(stationTile), seeAll("All stations", { type: "radio" })),
+    section("Your favourite stations", stations.map(stationTile), seeAll("All stations", { type: "radio" })),
     el("section", { class: "home-section" },
-      el("div", { class: "section-head" }, el("h2", {}, "Discover"), el("span", { class: "spacer" }),
-        seeAll("Open Discover", { type: "discover" })),
+      el("div", { class: "section-head" }, el("h2", {}, "Discover"), seeAll("Open Discover", { type: "discover" })),
       discoverTiles()),
     music.length
       ? section("Your music", music.map((p) => el("button", {

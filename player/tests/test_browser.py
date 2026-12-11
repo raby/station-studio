@@ -625,7 +625,7 @@ def test_home_and_discover(page, player):
     from station_player.picks import Picks
 
     app = player[0]
-    picks_feed = {"title": "From Rebirth", "picks": [
+    picks_feed = {"title": "Rebirth exclusives", "picks": [
         {"title": "Rebirth Classics", "text": "Old skool all day.", "button": "Play the mix", "station": "http://127.0.0.1:9/classics"},
         {"title": "Never now", "station": "http://127.0.0.1:9/never", "ends": "2000-01-01"},
     ]}
@@ -635,9 +635,17 @@ def test_home_and_discover(page, player):
     page.locator(".nav-item[data-view=home]").click()
     sync_api.expect(page.locator("#view h1")).to_have_text(re.compile(r"^Good (morning|afternoon|evening|night)$"))
     picks = page.locator("#home-picks")
-    sync_api.expect(picks.locator("h2")).to_have_text("From Rebirth")
+    sync_api.expect(picks.locator("h2")).to_have_text("Rebirth exclusives")
     sync_api.expect(picks.locator(".pick")).to_have_count(1)  # the other one ended long ago
     sync_api.expect(page.locator(".home .tile", has_text="Test FM")).to_be_visible()
+    # Each section's button beside its heading, even across a wide window.
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1800, "height": 1000})
+    for heading, button in (("Your favourite stations", "All stations"), ("Discover", "Open Discover")):
+        head = page.locator(".home .section-head").filter(has=page.get_by_role("heading", name=heading, exact=True))
+        h2, btn = head.locator("h2").bounding_box(), head.get_by_role("button", name=button).bounding_box()
+        assert 0 <= btn["x"] - (h2["x"] + h2["width"]) <= 24, heading
+    page.set_viewport_size(size)
     # A pick plays straight away, and joins Recently played.
     picks.get_by_role("button", name="Play the mix: Rebirth Classics").click()
     page.wait_for_function("() => S.mode === 'radio' && S.station.url === 'http://127.0.0.1:9/classics'")
