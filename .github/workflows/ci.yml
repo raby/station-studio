@@ -184,6 +184,9 @@ jobs:
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/ffmpeg"
+          # Unzipped with Python's zipfile, on both: Windows' runners no
+          # longer come with unzip (and zipfile keeps no file modes, so the
+          # Mac's ffmpeg is made runnable after).
           if [ "$RUNNER_OS" = Windows ]; then
             for try in 1 2 3 4 5 6 7 8; do
               asset=$(gh release view latest --repo BtbN/FFmpeg-Builds --json assets --jq '.assets[].name' \
@@ -195,7 +198,6 @@ jobs:
               echo "BtbN's latest ffmpeg isn't there just now; trying again in 30 s"
               sleep 30
             done
-            # (Python's unzip: Windows' runners no longer come with unzip)
             python -m zipfile -e "$RUNNER_TEMP/ffmpeg/$asset" "$RUNNER_TEMP/ffmpeg"
             bin="$RUNNER_TEMP/ffmpeg/${asset%.zip}/bin"
           else
