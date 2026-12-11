@@ -51,7 +51,7 @@ def test_email(db: Session = Depends(get_db)) -> dict:
     try:
         week_email.send(settings, "Station Studio test email",
                         "This is a test from Station Studio's Settings › Email: weeks emailed by "
-                        "Every week, by itself come from here.")
+                        "Every week by itself come from here.")
     except Exception as exc:  # the mail server's, or the network's, in words
         raise HTTPException(400, mail.explain(exc, settings.server()))
     return {"sent": settings.to}

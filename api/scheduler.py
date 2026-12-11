@@ -62,6 +62,13 @@ class Busy(RunFailed):
     starts again, say), rather than miss its week."""
 
 
+def next_week_here(db: Session, station: Station) -> int:
+    """The week after the newest one generated here (week 1 for none):
+    the week a schedule set to "next" makes, as Generate next week does."""
+    newest = db.query(func.max(Playlist.week)).filter(Playlist.station_id == station.id).scalar()
+    return (newest or 0) + 1
+
+
 def _week_no(file: str | None) -> int | None:
     stem = (file or "").removesuffix(".xml")
     return int(stem) if stem.isdigit() else None
@@ -381,8 +388,7 @@ class Scheduler:
                 raise RunFailed(f"{row.get('name') or 'That station'} on Station Server has no week on air, so it "
                                 "isn't known which week comes next.")
             return on + 1
-        newest = db.query(func.max(Playlist.week)).filter(Playlist.station_id == station.id).scalar()
-        return (newest or 0) + 1
+        return next_week_here(db, station)
 
     def _wait(self, job_id: str):
         end = time.monotonic() + JOB_WAIT

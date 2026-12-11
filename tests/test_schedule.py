@@ -202,3 +202,17 @@ def test_an_unreadable_hold_is_taken_over(db):
     db.commit()
     sched.let_go(db, "serve")  # unreadable: left
     assert sched.hold(db, "serve", local(2026, 12, 2, 12, 0))
+
+
+def test_which_days_a_scheduled_week_plays():
+    """Where it's certain: Station Server holds a new week until its next
+    week start (Monday 00:00 by default), but one made on a Monday arrives
+    after that week has begun with nothing new to play, so it goes on
+    straight away (weeks.py). Midweek, either can happen."""
+    d = lambda *a: datetime(*a).date()  # noqa: E731
+    assert sched.plays(local(2026, 12, 6, 19, 0)) == (d(2026, 12, 7), d(2026, 12, 13))  # a Sunday evening
+    assert sched.plays(local(2026, 12, 7, 7, 30)) == (d(2026, 12, 7), d(2026, 12, 13))  # a Monday: straight away
+    assert sched.plays(local(2026, 12, 13, 23, 59)) == (d(2026, 12, 14), d(2026, 12, 20))  # Sunday night
+    assert sched.plays(local(2026, 12, 27, 19, 0)) == (d(2026, 12, 28), d(2027, 1, 3))  # into the new year
+    for day in range(8, 13):  # Tuesday to Saturday: it depends on Server's recent weeks
+        assert sched.plays(local(2026, 12, day, 12, 0)) is None
