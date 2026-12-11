@@ -68,9 +68,9 @@
     },
     {
       id: 'schedule',
-      title: 'Every week, by itself',
+      title: 'Every week by itself',
       lines: [
-        ['On a station’s page, ', { b: 'Every week, by itself' }, ' makes the station’s next week at a day and time you choose (Sunday at 19:00, say), exports it to the exports folder, and if you like sends it to Station Server.'],
+        ['On a station’s page, ', { b: 'Every week by itself' }, ' makes the station’s next week at a day and time you choose (Sunday at 19:00, say), exports it to the exports folder, and if you like sends it to Station Server.'],
         ['It makes the week after the newest one here, or, for a station that sends to Station Server, the week after the one on air there. A week that’s there already isn’t made again, so nothing you’ve edited is replaced: it’s exported and sent as it is.'],
         ['Station Studio has to be running at that time: in the app, turn on ', { b: 'Start Station Studio in the background when I log in' }, ' in Settings. If the computer was asleep or off, it runs as soon as Station Studio next starts, and says so.'],
         ['It can also email you each week, with its playlist attached and a short summary of it: set up your email account once in ', { b: 'Settings › Email' }, ' (for Gmail or iCloud, an app password), then tick ', { b: 'Email it' }, '. ', { b: 'Send a test' }, ' checks it reaches you.'],
@@ -84,7 +84,7 @@
       lines: [
         [{ b: 'Settings › Backup' }, ' downloads a backup: one file with everything in Station Studio, its stations, their songs and weeks, schedules and settings. Keep one somewhere safe now and then, or take it to another computer to move Studio there. Your email password is left out unless you tick ', { b: 'Include passwords' }, ' (then anyone with the file can read it, so keep it safe); without it, enter it again there.'],
         [{ b: 'Restore from a backup…' }, ' says what’s in the one you choose before anything changes. Restoring replaces everything in Studio with it, after saving what’s here as a backup in Studio’s backups folder, so you can go back. A backup from an older Studio is updated as it’s restored, and scheduled weeks don’t make up the weeks between.'],
-        ['Moving to another computer? Once Studio’s restored there, turn off ', { b: 'Every week, by itself' }, ' on the old one (or uninstall it), or both will make each week.'],
+        ['Moving to another computer? Once Studio’s restored there, turn off ', { b: 'Every week by itself' }, ' on the old one (or uninstall it), or both will make each week.'],
       ],
     },
     {

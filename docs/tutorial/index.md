@@ -216,9 +216,9 @@ with your iTunes box, every generation lands in your library
 automatically. The same flow drives the Rebirth Radio production
 loop (2,196 slots/week, Mon-Sun, mixed strategies).
 
-!!! tip "Every week, by itself"
+!!! tip "Every week by itself"
     Rather than generating and exporting each week by hand, turn on
-    **Every week, by itself** on the station's page: pick a day and
+    **Every week by itself** on the station's page: pick a day and
     time (Sunday at 19:00, say) and Studio makes the next week then,
     exports it, and (for a station linked to Station Server) can send
     it there. It can email you the week, and tell your phone how it

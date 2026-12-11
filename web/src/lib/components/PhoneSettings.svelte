@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings › Phone: the ntfy topic a station's Every week, by itself
+   * Settings › Phone: the ntfy topic a station's Every week by itself
    * tells the phone through, how each week went (engine/week_notify.py),
    * as Station Server's alerts do. Send a test checks it reaches them.
    */
@@ -65,7 +65,7 @@
 <section class="card" aria-labelledby="phone-heading" data-testid="phone-settings">
   <h2 id="phone-heading">Phone</h2>
   <p class="help first">
-    A station's <em>Every week, by itself</em> can tell your phone how each week went: made and sent, or what went
+    A station's <em>Every week by itself</em> can tell your phone how each week went: made and sent, or what went
     wrong. It's through ntfy, as Station Server's alerts are, so the same topic can take both.
   </p>
 
