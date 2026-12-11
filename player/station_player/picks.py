@@ -1,4 +1,4 @@
-"""Picks for the Home page ("From Rebirth"): a short list kept in the
+"""Picks for the Home page ("Rebirth exclusives"): a short list kept in the
 repository (player/station_player/static/picks.json) and published with the docs on
 GitHub Pages, so what's suggested can change without a new version.
 

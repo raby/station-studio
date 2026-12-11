@@ -275,10 +275,11 @@ read again on later scans.
 ## Home
 
 Station Player opens on **Home**: a greeting, what's on now from
-Rebirth, the stations you played lately, your stations, ways into
-Discover, and your music. Click a tile to play it.
+Rebirth (Rebirth exclusives), the stations you played lately, your
+favourite stations, ways into Discover, and your music. Click a tile to
+play it.
 
-The Rebirth picks come from
+The Rebirth picks, and their heading, come from
 [`station_player/static/picks.json`](https://github.com/raby/station-studio/blob/main/player/station_player/static/picks.json),
 which is published with the docs on GitHub Pages. Edit it on GitHub and
 every player picks up the change within the hour, with no new version.
