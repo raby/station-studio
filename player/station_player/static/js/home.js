@@ -133,7 +133,9 @@ function discoverRows(level) {
       if (failed || (row && row.error)) return null;
       return el("section", { class: "discover-row", id: `discover-${kind}` },
         el("div", { class: "section-head" }, el(level, {}, title),
-          el("button", { type: "button", class: "btn small ghost", onclick: () => openDiscover(kind) }, "On the globe ›")),
+          // (named for its row: three "On the globe" buttons tell a screen reader nothing)
+          el("button", { type: "button", class: "btn small ghost", "aria-label": `${title} on the globe`, onclick: () => openDiscover(kind) },
+            "On the globe ", el("span", { "aria-hidden": "true" }, "›"))),
         !row ? el("p", { class: "help" }, "Finding stations…")
           : row.stations.length ? el("div", { class: "tile-row" }, row.stations.map((st) =>
             stationTile(savedStation(st.url) || { name: st.name, url: st.url, logo_url: st.logo, preview: true })))

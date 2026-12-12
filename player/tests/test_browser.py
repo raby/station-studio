@@ -665,9 +665,10 @@ def test_home_and_discover(page, player):
     # Discover's rows: each kind under its own heading, its stations to play.
     sync_api.expect(page.locator(".home .discover-rows h3")).to_have_text(["News and talk", "Music", "Sport"])
     page.locator("#discover-music .tile", has_text="Music One").click()
+    sync_api.expect(page.get_by_role("button", name="Sport on the globe")).to_have_text("On the globe ›")
     page.wait_for_function("() => S.station && S.station.url === 'http://127.0.0.1:9/music' && S.station.preview")
     # And a way onto the globe: news and talk.
-    page.locator("#discover-news").get_by_role("button", name="On the globe ›").click()
+    page.get_by_role("button", name="News and talk on the globe").click()
     sync_api.expect(page.locator("#view h1")).to_have_text("Discover")
     sync_api.expect(page.locator(".nav-item[data-view=discover]")).to_have_attribute("aria-current", "true")
     sync_api.expect(page.locator("#globe")).to_be_focused()
@@ -676,7 +677,7 @@ def test_home_and_discover(page, player):
     # The Discover page has the rows too, over its search and globe.
     sync_api.expect(page.locator(".discover .discover-rows h2")).to_have_text(["News and talk", "Music", "Sport"])
     page.locator(".nav-item[data-view=home]").click()
-    page.locator("#discover-sport").get_by_role("button", name="On the globe ›").click()
+    page.get_by_role("button", name="Sport on the globe").click()
     sync_api.expect(page.locator(".globe-kinds [data-kind=sport]")).to_have_attribute("aria-pressed", "true")
     # And to searching, for what's typed on Home.
     page.locator(".nav-item[data-view=home]").click()

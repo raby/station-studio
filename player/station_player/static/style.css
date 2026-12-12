@@ -918,5 +918,15 @@ svg.analogue.huge { width: min(62vh, 78vw); height: auto; }
 .discover-row .section-head h3 { margin: 0; font-size: 15px; }
 .discover > .discover-rows .section-head h2 { margin: 0; font-size: 17px; letter-spacing: -.01em; }  /* as Find stations' */
 .discover-row form { max-width: 36em; }
+/* A row is one line, wide windows or narrow: what doesn't fit scrolls
+   sideways (tabbing to a tile brings it into view), so three rows don't
+   become nine lines on Home */
+.discover-row .tile-row {
+  /* (an eighth of the row each, as eight across fill it, so a short row's
+     tiles aren't stretched: never under 128px, as Home's other tiles) */
+  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(128px, calc((100% - 84px) / 8));
+  overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; scrollbar-width: thin;
+}
+.discover-row .tile-row > .tile { scroll-snap-align: start; }
 .discover p.lead { max-width: 60em; margin-bottom: 18px; }
 .settings section.discover-link { margin-top: 28px; }

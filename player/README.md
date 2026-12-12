@@ -308,7 +308,8 @@ Each result shows the station's logo, country, genres and stream
 quality: **Listen** plays it straight away (through Station Player, so song titles show), and **Add** puts it in your
 stations, where it can be recorded and set as an alarm. Searches go to
 radio-browser.info (and somafm.com for SomaFM), which also hears which
-stations you Listen to there (it ranks stations that way); logos come
+stations you Listen to there (it ranks stations that way), and so do the
+rows of best liked stations on Home and Discover; logos come
 from each station's own website. Station Player fetches them itself, so
 the page never contacts other sites.
 
