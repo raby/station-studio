@@ -7,6 +7,11 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Fixed
+
+- In a window between 760 and 1000 pixels wide, the player bar's Sleep
+  and volume no longer run into the play buttons.
+
 ### Changed
 
 - Dark is the default appearance: Station Player opens dark unless an
