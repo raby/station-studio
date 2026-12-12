@@ -620,6 +620,19 @@ def test_choose_the_stations_on_the_tuner(page, player):
     assert config_from_json(app.store.config.to_json()).stations[2]["tuner"] is False
 
 
+def test_the_bars_controls_dont_run_into_each_other_on_a_narrow_window(page):
+    """Between the narrow layout (760px) and 1000px, Sleep and the volume
+    ran into the play buttons."""
+    for width in (780, 800, 900, 1000, 1280):
+        page.set_viewport_size({"width": width, "height": 720})
+        repeat, sleep = page.evaluate("""() => [document.querySelector('#btn-repeat').getBoundingClientRect().right,
+                                                document.querySelector('.sleep').getBoundingClientRect().left]""")
+        assert sleep > repeat + 8, width
+    # Narrower still, the bar's the narrow layout's, one column.
+    page.set_viewport_size({"width": 700, "height": 720})
+    assert len(page.evaluate("getComputedStyle(document.querySelector('.bar')).gridTemplateColumns").split()) == 1
+
+
 def test_home_and_discover(page, player):
     import json as _json
     from station_player.picks import Picks
