@@ -40,6 +40,7 @@ MAX_OFFSET = 5000  # how far "Show more" goes
 MAP_WORLD = 500  # stations on the whole globe
 MAP_COUNTRY = 300  # more, once it's zoomed into one country
 NEWS_TAGS = ("news", "talk")
+POPULAR = 8  # stations in each of Discover's rows (Directory.popular)
 # Sport in the languages Radio Browser's stations are tagged in, not only English.
 SPORT_TAGS = ("sport", "sports", "football", "soccer", "deportes", "esportes", "cricket", "racing")
 SPOKEN = {"news", "talk", "sport", "sports", "information", "politics"}  # not music
@@ -401,6 +402,54 @@ class Directory:
                 continue
             seen.add(st["url"])
             found.append(st)
+        self._remember(found)
+        with self._lock:
+            self._maps[key] = (time.monotonic(), found)
+            while len(self._maps) > 40:
+                self._maps.popitem(last=False)
+        return copy.deepcopy(found)
+
+    def popular(self, country: str = "", kind: str = "news", extra: list[dict] | None = None) -> list[dict]:
+        """The best liked stations of one kind in one country (worldwide
+        when none), for Discover's rows on Home and the Discover page:
+        "news" (news and talk), "music" (leaving those and sport out) or
+        "sport", sorted as the globe sorts them (map_stations) but not
+        only those it can place. One station a name, POPULAR of them;
+        `extra` (for sport) is the hand-picked stations, put first. Kept
+        ten minutes, with the globe's."""
+        country = _text(country, 2).upper()
+        if country and not country.isalpha():
+            country = ""
+        kind = kind if kind in ("news", "music", "sport") else "news"
+        tags = list(NEWS_TAGS) if kind == "news" else list(SPORT_TAGS) if kind == "sport" else []
+        extra = extra if kind == "sport" and extra else []
+        key = ("popular", country, kind, json.dumps(extra, sort_keys=True))
+        with self._lock:
+            got = self._maps.get(key)
+            if got and time.monotonic() - got[0] < 600:
+                return copy.deepcopy(got[1])
+        raws = []
+        for tag in tags or [""]:
+            # (more than are shown: some go, as talk, sport, a stream twice)
+            raws += self._api("/json/stations/search", {
+                "tag": tag, "countrycode": country, "order": "votes", "reverse": "true", "hidebroken": "true",
+                "limit": str(max(POPULAR * 6 // len(tags), POPULAR * 2) if tags else POPULAR * 8),
+            })
+        if kind == "music":
+            raws = [r for r in raws if isinstance(r, dict) and not _spoken(r) and not _sporty(r)]
+        if kind == "sport":
+            raws = [r for r in raws if isinstance(r, dict) and _sporty(r)]
+        found, seen = [], set()
+        stations = [{k: v for k, v in st.items() if k != "picked"} for st in self._hand_picked(extra, country)]
+        stations += sorted(filter(None, map(clean_station, raws)), key=lambda st: -st["votes"])
+        for st in stations:
+            name = st["name"].casefold()
+            if st["url"] in seen or name in seen:
+                continue
+            seen.update((st["url"], name))
+            found.append(st)
+            if len(found) == POPULAR:
+                break
         self._remember(found)
         with self._lock:
             self._maps[key] = (time.monotonic(), found)

@@ -276,8 +276,9 @@ read again on later scans.
 
 Station Player opens on **Home**: a greeting, what's on now from
 Rebirth (Rebirth exclusives), the stations you played lately, your
-favourite stations, ways into Discover, and your music. Click a tile to
-play it.
+favourite stations, Discover, and your music. Click a tile to play it.
+Discover has the best liked news and talk, music and sport stations in
+your country, each with a way onto the globe, and a search box.
 
 The Rebirth picks, and their heading, come from
 [`station_player/static/picks.json`](https://github.com/raby/station-studio/blob/main/player/station_player/static/picks.json),
@@ -292,8 +293,9 @@ the copy it shipped with until then.
 
 ## Finding radio stations
 
-**Discover** in the sidebar has the globe (with News and Music) and
-**Find stations**, which searches
+**Discover** in the sidebar has the same rows as Home (the best liked
+news and talk, music and sport stations in your country), the globe
+(with News, Music and Sport) and **Find stations**, which searches
 [Radio Browser](https://www.radio-browser.info), a free community
 directory of tens of thousands of stations. It opens on the most popular
 stations in your country (from your computer's language settings; choose

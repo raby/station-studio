@@ -193,6 +193,8 @@ def test_server_endpoints(tmp_path):
         assert json.loads(data)["stations"][0]["name"] == "SomaFM Groove Salad"
         resp, data = get("/api/directory/map?country=gb&kind=news")
         assert resp.status == 200 and json.loads(data)["stations"] == []  # A has no position
+        resp, data = get("/api/directory/popular?country=gb&kind=news")
+        assert resp.status == 200 and [s["name"] for s in json.loads(data)["stations"]] == ["A"]  # placed or not
         resp, data = get("/world.json")
         assert resp.status == 200 and resp.getheader("Content-Type") == "application/json"
         assert len(json.loads(data)["countries"]) > 150
@@ -344,6 +346,35 @@ def test_map_music_leaves_out_talk_or_finds_a_genre():
     asked = net.asked[4:]
     assert [u.split("tag=")[1].split("&")[0] for u in asked] == [
         "sport", "sports", "football", "soccer", "deportes", "esportes", "cricket", "racing"]
+
+
+def test_popular_rows_are_the_best_liked_of_a_kind_one_a_name():
+    """Discover's rows (Home and the Discover page): the globe's kinds, but
+    placed on it or not, eight of them, and each name once."""
+    from station_player.directory import POPULAR
+
+    net = FakeNet({"one": lambda: api_answer([
+        raw("Jazz", "https://s/jazz", votes=50, tags="jazz"),
+        raw("JAZZ", "https://s/jazz-2", votes=40, tags="jazz"),  # the same station's other stream
+        raw("Talk", "https://s/talk", votes=90, tags="talk,news"),
+        raw("Sport", "https://s/sport", votes=80, tags="Sports"),
+        raw("Unplaced", "https://s/un", votes=60, tags="pop"),
+        *[raw(f"Pop {i}", f"https://s/pop{i}", votes=30 - i, tags="pop") for i in range(10)],
+    ])})
+    d = Directory(fetch=net, servers=["one"])
+    names = [st["name"] for st in d.popular(country="gb", kind="music")]
+    assert POPULAR == 8 and names == ["Unplaced", "Jazz", "Pop 0", "Pop 1", "Pop 2", "Pop 3", "Pop 4", "Pop 5"]
+    assert "countrycode=GB" in net.asked[0] and "has_geo_info" not in net.asked[0] and "order=votes" in net.asked[0]
+    assert d.listed("https://s/un")  # may be previewed through the player
+    d.popular(country="gb", kind="music")
+    assert len(net.asked) == 1  # kept, not asked again
+    # News: news and talk, merged; sport: its own tags, only sport, the hand-picked first.
+    d.popular(country="gb", kind="news")
+    assert ["tag=news" in u or "tag=talk" in u for u in net.asked[1:]] == [True, True]
+    picked = [{"name": "Picked", "station": "https://s/picked", "country": "GB", "lat": 51.5, "lon": -0.1}]
+    sport = d.popular(country="gb", kind="sport", extra=picked)
+    assert [st["name"] for st in sport] == ["Picked", "Sport"] and "picked" not in sport[0]
+    assert d.popular(country="1'", kind="nonsense") == d.popular(kind="news")  # the world's news
 
 
 def test_sport_keeps_only_stations_tagged_for_sport():

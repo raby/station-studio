@@ -910,15 +910,13 @@ svg.analogue.huge { width: min(62vh, 78vw); height: auto; }
 .tile-sub { color: var(--muted); font-size: 12px; }
 
 /* ---- Discover ---- */
-.discover-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 28px; }
-.discover-tile {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px;
-  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
-  color: inherit; font: inherit; text-align: left; cursor: pointer;
-}
-.discover-tile:hover { background: var(--panel-2); border-color: var(--accent); }
-.discover-tile .glyph.big { width: 48px; height: 48px; border-radius: 14px; }
-.discover-title { font-weight: 650; font-size: 15px; }
-.discover-text { color: var(--muted); font-size: 13px; }
+/* Its rows (news and talk, music, sport) and, on Home, Search: each under
+   its own heading, smaller than the section's own on Home */
+.discover-rows { display: flex; flex-direction: column; gap: 22px; margin-bottom: 22px; }
+.discover > .discover-rows { margin-bottom: 30px; }
+.discover-row .section-head { margin-bottom: 10px; }
+.discover-row .section-head h3 { margin: 0; font-size: 15px; }
+.discover > .discover-rows .section-head h2 { margin: 0; font-size: 17px; letter-spacing: -.01em; }  /* as Find stations' */
+.discover-row form { max-width: 36em; }
 .discover p.lead { max-width: 60em; margin-bottom: 18px; }
 .settings section.discover-link { margin-top: 28px; }

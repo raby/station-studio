@@ -97,7 +97,7 @@ function homeView() {
     section("Your favourite stations", stations.map(stationTile), seeAll("All stations", { type: "radio" })),
     el("section", { class: "home-section" },
       el("div", { class: "section-head" }, el("h2", {}, "Discover"), seeAll("Open Discover", { type: "discover" })),
-      discoverTiles()),
+      discoverRows("h3"), homeSearch()),
     music.length
       ? section("Your music", music.map((p) => el("button", {
         type: "button", class: "tile music-tile", title: p.name, onclick: () => show({ type: "playlist", id: p.id }),
@@ -111,20 +111,66 @@ function homeView() {
 }
 
 // The ways into Discover: the globe with news and talk, music or sport, or a search.
-function discoverTiles() {
-  const tile = (glyph, title, text, go) => el("button", { type: "button", class: "discover-tile", onclick: go },
-    el("div", { class: "glyph big" }, icon(glyph)),
-    el("span", { class: "discover-title" }, title),
-    el("span", { class: "discover-text" }, text));
-  return el("div", { class: "discover-tiles" },
-    tile("mic", "News and talk around the world", "Spin the globe to hear the news where it happens, in every language.",
-      () => openDiscover("news")),
-    tile("music", "Music around the world", "Turn the globe to a country and hear its music, or pick a genre.",
-      () => openDiscover("music")),
-    tile("sport", "Sport around the world", "Live commentary and sports talk: football, cricket, racing and more.",
-      () => openDiscover("sport")),
-    tile("search", "Search for a station", "By name, genre or country, from thousands of stations.",
-      () => openDiscover(null)));
+// Discover's rows, on Home and the Discover page: the best liked news and
+// talk, music and sport stations where this computer is (homeCountry;
+// worldwide when it doesn't say), each under its own heading with a way
+// onto the globe (Directory.popular, kept ten minutes here as there).
+const DISCOVER = { rows: {}, loading: new Set() };
+const DISCOVER_KINDS = [["news", "News and talk"], ["music", "Music"], ["sport", "Sport"]];
+
+function discoverRows(level) {
+  for (const [kind] of DISCOVER_KINDS) {
+    const row = DISCOVER.rows[kind];
+    // (a row that couldn't load is asked again after a minute)
+    if (!row || Date.now() - row.at > (row.error ? 60 : 600) * 1000) queueMicrotask(() => loadDiscoverRow(kind));
+  }
+  const rows = DISCOVER_KINDS.map(([kind]) => DISCOVER.rows[kind]);
+  const failed = rows.every((row) => row && row.error);  // offline: said once, not three times
+  return el("div", { class: "discover-rows", "data-level": level },
+    failed ? el("p", { class: "help" }, rows[0].error) : null,
+    ...DISCOVER_KINDS.map(([kind, title]) => {
+      const row = DISCOVER.rows[kind];
+      if (failed || (row && row.error)) return null;
+      return el("section", { class: "discover-row", id: `discover-${kind}` },
+        el("div", { class: "section-head" }, el(level, {}, title),
+          el("button", { type: "button", class: "btn small ghost", onclick: () => openDiscover(kind) }, "On the globe ›")),
+        !row ? el("p", { class: "help" }, "Finding stations…")
+          : row.stations.length ? el("div", { class: "tile-row" }, row.stations.map((st) =>
+            stationTile(savedStation(st.url) || { name: st.name, url: st.url, logo_url: st.logo, preview: true })))
+          : el("p", { class: "help" }, "None found here: try the globe."));
+    }));
+}
+
+async function loadDiscoverRow(kind) {
+  if (DISCOVER.loading.has(kind)) return;
+  DISCOVER.loading.add(kind);
+  try {
+    const q = new URLSearchParams({ kind, country: homeCountry() });
+    const res = await api(`/api/directory/popular?${q}`, undefined, { quiet: true });
+    DISCOVER.rows[kind] = { at: Date.now(), stations: res.stations || [] };
+  } catch (err) {
+    DISCOVER.rows[kind] = { at: Date.now(), stations: [], error: err.message };
+  } finally {
+    DISCOVER.loading.delete(kind);
+  }
+  for (const box of document.querySelectorAll(".discover-rows")) box.replaceWith(discoverRows(box.dataset.level));
+  syncRadioCards();  // the one playing, shown as playing
+}
+
+// Home's way into searching: the Discover page, searching for what's typed.
+function homeSearch() {
+  const q = el("input", { type: "search", "aria-label": "Station name", placeholder: "Station name, e.g. jazz fm" });
+  return el("section", { class: "discover-row" },
+    el("div", { class: "section-head" }, el("h3", {}, "Search")),
+    el("form", {
+      class: "form-row", role: "search",
+      onsubmit: (e) => {
+        e.preventDefault();
+        const typed = q.value.trim();
+        Object.assign(F, { source: "", q: typed, draft: typed, asked: false });  // finderSection searches for it
+        openDiscover(null);
+      },
+    }, q, el("button", { class: "btn primary" }, ...iconLabel("search", "Search"))));
 }
 
 async function openDiscover(kind) {
@@ -151,6 +197,6 @@ function discoverView() {
     el("p", { class: "help lead" },
       "Radio from all over the world. Turn the globe to hear the news, talk, music or sport where it's made, or search by name. ",
       "Listen first, then Add the ones you like to your stations."),
-    discoverTiles(),
+    discoverRows("h2"),
     el("div", { class: "settings" }, finderSection()));
 }
