@@ -628,6 +628,9 @@ def test_the_bars_controls_dont_run_into_each_other_on_a_narrow_window(page):
         repeat, sleep = page.evaluate("""() => [document.querySelector('#btn-repeat').getBoundingClientRect().right,
                                                 document.querySelector('.sleep').getBoundingClientRect().left]""")
         assert sleep > repeat + 8, width
+    # Narrower still, the bar's the narrow layout's, one column.
+    page.set_viewport_size({"width": 700, "height": 720})
+    assert len(page.evaluate("getComputedStyle(document.querySelector('.bar')).gridTemplateColumns").split()) == 1
 
 
 def test_home_and_discover(page, player):
