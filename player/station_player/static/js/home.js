@@ -110,7 +110,6 @@ function homeView() {
           ...iconLabel("plus", "Add music"))));
 }
 
-// The ways into Discover: the globe with news and talk, music or sport, or a search.
 // Discover's rows, on Home and the Discover page: the best liked news and
 // talk, music and sport stations where this computer is (homeCountry;
 // worldwide when it doesn't say), each under its own heading with a way
@@ -146,6 +145,7 @@ function discoverRows(level) {
 async function loadDiscoverRow(kind) {
   if (DISCOVER.loading.has(kind)) return;
   DISCOVER.loading.add(kind);
+  const before = rowsShown();
   try {
     const q = new URLSearchParams({ kind, country: homeCountry() });
     const res = await api(`/api/directory/popular?${q}`, undefined, { quiet: true });
@@ -155,8 +155,19 @@ async function loadDiscoverRow(kind) {
   } finally {
     DISCOVER.loading.delete(kind);
   }
+  // Drawn again only if what they show changed: not every ten minutes,
+  // taking the keyboard's place in them with it.
+  if (rowsShown() === before) return;
   for (const box of document.querySelectorAll(".discover-rows")) box.replaceWith(discoverRows(box.dataset.level));
   syncRadioCards();  // the one playing, shown as playing
+}
+
+// What Discover's rows show, to compare.
+function rowsShown() {
+  return JSON.stringify(DISCOVER_KINDS.map(([kind]) => {
+    const row = DISCOVER.rows[kind];
+    return row ? [row.error || "", row.stations.map((st) => st.url)] : null;
+  }));
 }
 
 // Home's way into searching: the Discover page, searching for what's typed.
@@ -197,8 +208,9 @@ function discoverView() {
   return el("div", { class: "discover" },
     el("div", { class: "view-head" }, el("h1", {}, "Discover")),
     el("p", { class: "help lead" },
-      "Radio from all over the world. Turn the globe to hear the news, talk, music or sport where it's made, or search by name. ",
-      "Listen first, then Add the ones you like to your stations."),
-    discoverRows("h2"),
-    el("div", { class: "settings" }, finderSection()));
+      "Radio from all over the world. Turn the globe to hear the news, talk, music or sport where it's made, search by name, ",
+      "or try the best liked here, below. Listen first, then Add the ones you like to your stations."),
+    // (the globe first, where the page opens on it; the rows below)
+    el("div", { class: "settings" }, finderSection()),
+    discoverRows("h2"));
 }

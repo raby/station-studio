@@ -913,7 +913,7 @@ svg.analogue.huge { width: min(62vh, 78vw); height: auto; }
 /* Its rows (news and talk, music, sport) and, on Home, Search: each under
    its own heading, smaller than the section's own on Home */
 .discover-rows { display: flex; flex-direction: column; gap: 22px; margin-bottom: 22px; }
-.discover > .discover-rows { margin-bottom: 30px; }
+.discover > .discover-rows { margin: 34px 0 30px; }
 .discover-row .section-head { margin-bottom: 10px; }
 .discover-row .section-head h3 { margin: 0; font-size: 15px; }
 .discover > .discover-rows .section-head h2 { margin: 0; font-size: 17px; letter-spacing: -.01em; }  /* as Find stations' */
@@ -925,7 +925,10 @@ svg.analogue.huge { width: min(62vh, 78vw); height: auto; }
   /* (an eighth of the row each, as eight across fill it, so a short row's
      tiles aren't stretched: never under 128px, as Home's other tiles) */
   grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(128px, calc((100% - 84px) / 8));
-  overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity; scrollbar-width: thin;
+  overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin;
+  /* (room for a tile's focus ring, which a scrolling row would cut off,
+     with the tiles still in line with the heading) */
+  padding: 4px 4px 8px; margin: -4px -4px -4px; scroll-padding-inline: 4px;
 }
 .discover-row .tile-row > .tile { scroll-snap-align: start; }
 .discover p.lead { max-width: 60em; margin-bottom: 18px; }

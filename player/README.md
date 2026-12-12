@@ -293,9 +293,9 @@ the copy it shipped with until then.
 
 ## Finding radio stations
 
-**Discover** in the sidebar has the same rows as Home (the best liked
-news and talk, music and sport stations in your country), the globe
-(with News, Music and Sport) and **Find stations**, which searches
+**Discover** in the sidebar has the globe (with News, Music and Sport),
+and below it the same rows as Home (the best liked news and talk, music
+and sport stations in your country). **Find stations** searches
 [Radio Browser](https://www.radio-browser.info), a free community
 directory of tens of thousands of stations. It opens on the most popular
 stations in your country (from your computer's language settings; choose

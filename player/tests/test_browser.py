@@ -664,6 +664,11 @@ def test_home_and_discover(page, player):
     ]""") == [True, False, True, False, False, True, False]
     # Discover's rows: each kind under its own heading, its stations to play.
     sync_api.expect(page.locator(".home .discover-rows h3")).to_have_text(["News and talk", "Music", "Sport"])
+    # Asked again with the same answer, the rows aren't drawn again (the keyboard keeps its place).
+    page.locator("#discover-news .tile").first.focus()
+    page.evaluate("DISCOVER.rows.news.at = 0; loadDiscoverRow('news')")
+    page.wait_for_function("() => Date.now() - DISCOVER.rows.news.at < 5000")
+    assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "Listen to News One"
     page.locator("#discover-music .tile", has_text="Music One").click()
     sync_api.expect(page.get_by_role("button", name="Sport on the globe")).to_have_text("On the globe ›")
     page.wait_for_function("() => S.station && S.station.url === 'http://127.0.0.1:9/music' && S.station.preview")
@@ -674,8 +679,10 @@ def test_home_and_discover(page, player):
     sync_api.expect(page.locator("#globe")).to_be_focused()
     sync_api.expect(page.locator(".globe-kinds [data-kind=news]")).to_have_attribute("aria-pressed", "true")
     # And to sport.
-    # The Discover page has the rows too, over its search and globe.
+    # The Discover page has the rows too, below its search and globe (which it opens on).
     sync_api.expect(page.locator(".discover .discover-rows h2")).to_have_text(["News and talk", "Music", "Sport"])
+    assert page.evaluate("""() => document.querySelector('.discover .finder')
+        .compareDocumentPosition(document.querySelector('.discover .discover-rows')) & Node.DOCUMENT_POSITION_FOLLOWING""")
     page.locator(".nav-item[data-view=home]").click()
     page.get_by_role("button", name="Sport on the globe").click()
     sync_api.expect(page.locator(".globe-kinds [data-kind=sport]")).to_have_attribute("aria-pressed", "true")
