@@ -21,6 +21,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
   picks under "Rebirth exclusives" (was "From Rebirth"), and All
   stations and Open Discover beside their headings rather than across a
   wide window from them.
+- Discover, on Home and its own page, is in sections under their own
+  headings: the best liked News and talk, Music and Sport stations in
+  your country, a row each to play straight away, each with a way onto
+  the globe; and on Home, a Search box.
 
 ## [0.31.0] - 2026-12-05
 

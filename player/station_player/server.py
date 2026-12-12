@@ -1806,6 +1806,11 @@ def make_handler(app: PlayerApp):
                     return self._send_json({"stations": app.directory.map_stations(
                         country=q.get("country", ""), kind=kind, genre=q.get("genre", ""),
                         extra=app.picks.sport() if kind == "sport" else None)})
+                if path == "/api/directory/popular":
+                    kind = q.get("kind", "")
+                    return self._send_json({"stations": app.directory.popular(
+                        country=q.get("country", ""), kind=kind,
+                        extra=app.picks.sport() if kind == "sport" else None)})
                 if path == "/api/directory/somafm":
                     return self._send_json({"stations": app.directory.somafm()})
             except DirectoryError as exc:

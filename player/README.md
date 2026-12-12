@@ -276,8 +276,9 @@ read again on later scans.
 
 Station Player opens on **Home**: a greeting, what's on now from
 Rebirth (Rebirth exclusives), the stations you played lately, your
-favourite stations, ways into Discover, and your music. Click a tile to
-play it.
+favourite stations, Discover, and your music. Click a tile to play it.
+Discover has the best liked news and talk, music and sport stations in
+your country, each with a way onto the globe, and a search box.
 
 The Rebirth picks, and their heading, come from
 [`station_player/static/picks.json`](https://github.com/raby/station-studio/blob/main/player/station_player/static/picks.json),
@@ -292,8 +293,9 @@ the copy it shipped with until then.
 
 ## Finding radio stations
 
-**Discover** in the sidebar has the globe (with News and Music) and
-**Find stations**, which searches
+**Discover** in the sidebar has the globe (with News, Music and Sport),
+and below it the same rows as Home (the best liked news and talk, music
+and sport stations in your country). **Find stations** searches
 [Radio Browser](https://www.radio-browser.info), a free community
 directory of tens of thousands of stations. It opens on the most popular
 stations in your country (from your computer's language settings; choose
@@ -306,7 +308,8 @@ Each result shows the station's logo, country, genres and stream
 quality: **Listen** plays it straight away (through Station Player, so song titles show), and **Add** puts it in your
 stations, where it can be recorded and set as an alarm. Searches go to
 radio-browser.info (and somafm.com for SomaFM), which also hears which
-stations you Listen to there (it ranks stations that way); logos come
+stations you Listen to there (it ranks stations that way), and so do the
+rows of best liked stations on Home and Discover; logos come
 from each station's own website. Station Player fetches them itself, so
 the page never contacts other sites.
 

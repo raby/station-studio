@@ -644,6 +644,8 @@ def test_home_and_discover(page, player):
     ]}
     app.picks = Picks(player[2] / "picks", fetch=lambda url, limit: (_json.dumps(picks_feed).encode(), ""))
     app.picks.refresh()
+    app.directory.popular = lambda country="", kind="news", extra=None: [
+        {"name": f"{kind.title()} One", "url": f"http://127.0.0.1:9/{kind}", "logo": "", "votes": 1}]
     page.evaluate("HOME.fetched = 0")  # the window opened with the shipped picks
     page.locator(".nav-item[data-view=home]").click()
     sync_api.expect(page.locator("#view h1")).to_have_text(re.compile(r"^Good (morning|afternoon|evening|night)$"))
@@ -673,19 +675,37 @@ def test_home_and_discover(page, player):
       pickNow({days: ["mon"]}, new Date(2026, 0, 5, 12, 0)),
       pickNow({starts: "2026-01-06"}, new Date(2026, 0, 5, 12, 0)),
     ]""") == [True, False, True, False, False, True, False]
-    # Home's way into the globe: news and talk.
-    page.get_by_role("button", name=re.compile("^News and talk around the world")).first.click()
+    # Discover's rows: each kind under its own heading, its stations to play.
+    sync_api.expect(page.locator(".home .discover-rows h3")).to_have_text(["News and talk", "Music", "Sport"])
+    # Asked again with the same answer, the rows aren't drawn again (the keyboard keeps its place).
+    page.locator("#discover-news .tile").first.focus()
+    page.evaluate("DISCOVER.rows.news.at = 0; loadDiscoverRow('news')")
+    page.wait_for_function("() => Date.now() - DISCOVER.rows.news.at < 5000")
+    assert page.evaluate("document.activeElement.getAttribute('aria-label')") == "Listen to News One"
+    page.locator("#discover-music .tile", has_text="Music One").click()
+    sync_api.expect(page.get_by_role("button", name="Sport on the globe")).to_have_text("On the globe ›")
+    page.wait_for_function("() => S.station && S.station.url === 'http://127.0.0.1:9/music' && S.station.preview")
+    # And a way onto the globe: news and talk.
+    page.get_by_role("button", name="News and talk on the globe").click()
     sync_api.expect(page.locator("#view h1")).to_have_text("Discover")
     sync_api.expect(page.locator(".nav-item[data-view=discover]")).to_have_attribute("aria-current", "true")
     sync_api.expect(page.locator("#globe")).to_be_focused()
     sync_api.expect(page.locator(".globe-kinds [data-kind=news]")).to_have_attribute("aria-pressed", "true")
     # And to sport.
+    # The Discover page has the rows too, below its search and globe (which it opens on).
+    sync_api.expect(page.locator(".discover .discover-rows h2")).to_have_text(["News and talk", "Music", "Sport"])
+    assert page.evaluate("""() => document.querySelector('.discover .finder')
+        .compareDocumentPosition(document.querySelector('.discover .discover-rows')) & Node.DOCUMENT_POSITION_FOLLOWING""")
     page.locator(".nav-item[data-view=home]").click()
-    page.get_by_role("button", name=re.compile("^Sport around the world")).first.click()
+    page.get_by_role("button", name="Sport on the globe").click()
     sync_api.expect(page.locator(".globe-kinds [data-kind=sport]")).to_have_attribute("aria-pressed", "true")
-    # And to searching.
-    page.get_by_role("button", name=re.compile("^Search for a station")).click()
+    # And to searching, for what's typed on Home.
+    page.locator(".nav-item[data-view=home]").click()
+    page.locator(".home").get_by_role("searchbox", name="Station name").fill("jazz fm")
+    page.locator(".home").get_by_role("button", name="Search").click()
     sync_api.expect(page.locator("#finder-q")).to_be_focused()
+    sync_api.expect(page.locator("#finder-q")).to_have_value("jazz fm")
+    sync_api.expect(page.locator(".finder-list")).to_be_visible()
     # The Radio page points here.
     page.locator(".nav-item[data-view=radio]").click()
     page.get_by_role("button", name="Open Discover").click()
@@ -705,6 +725,13 @@ def test_home_and_discover(page, player):
     other.goto(player[1])
     sync_api.expect(other.locator("#view .home")).to_be_visible()
     other.close()
+
+
+def test_discovers_rows_say_once_when_the_directory_cant_be_reached(page):
+    page.locator(".nav-item[data-view=home]").click()  # (the tests' directory is offline)
+    sync_api.expect(page.locator(".home .discover-rows > p.help")).to_contain_text("radio-browser.info")
+    sync_api.expect(page.locator(".home .discover-rows > p.help")).to_have_count(1)
+    sync_api.expect(page.locator(".home .discover-row h3")).to_have_text(["Search"])  # Search still there
 
 
 def test_home_tiles_and_picks_pause_while_playing(page, player, tone_station):
