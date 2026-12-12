@@ -2579,7 +2579,9 @@ def test_a_failed_save_is_kept_and_tried_again(page, player):
     while app.prefs()["shuffle"] is not True and time.time() < deadline:
         time.sleep(0.05)
     assert app.prefs()["shuffle"] is True
-    assert page.evaluate("store('prefs-unsaved')") == "[]"
+    # The window unmarks it when the save's answer arrives, which can be
+    # just after the file's written.
+    page.wait_for_function("() => store('prefs-unsaved') === '[]'", timeout=5000)
 
 
 def test_a_change_never_saved_moves_across_at_the_next_start(browser, player):
