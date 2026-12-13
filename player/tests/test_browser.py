@@ -2606,7 +2606,9 @@ def test_a_failed_save_is_kept_and_tried_again(page, player):
     while app.prefs()["shuffle"] is not True and time.time() < deadline:
         time.sleep(0.05)
     assert app.prefs()["shuffle"] is True
-    assert page.evaluate("store('prefs-unsaved')") == "[]"
+    # The window unmarks it when the save's answer arrives, which can be
+    # just after the file's written: wait for that, not just the file.
+    page.wait_for_function("() => store('prefs-unsaved') === '[]'", timeout=5000)
 
 
 def test_a_change_never_saved_moves_across_at_the_next_start(browser, player):
@@ -2653,7 +2655,8 @@ def test_a_failed_move_at_start_keeps_this_browsers_newer_value(browser, player)
         while app.prefs()["shuffle"] is not True and time.time() < deadline:
             time.sleep(0.05)
         assert app.prefs()["shuffle"] is True
-        assert pg.evaluate("store('prefs-unsaved')") == "[]"
+        # Unmarked when the save's answer arrives (see above).
+        pg.wait_for_function("() => store('prefs-unsaved') === '[]'", timeout=5000)
     finally:
         ctx.close()
     assert not errors, errors
