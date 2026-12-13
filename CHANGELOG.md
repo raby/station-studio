@@ -6,6 +6,10 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-13
+
+Dark by default, and Every week by itself says which week comes next and when.
+
 ### Changed
 
 - Dark is the default appearance. A new install opens dark, as does one

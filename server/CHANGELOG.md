@@ -8,6 +8,10 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-13
+
+Dark by default.
+
 ### Changed
 
 - Dark is the default appearance. A new install opens dark, as does one
