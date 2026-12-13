@@ -7,6 +7,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-13
+
+Discover in sections, with news, music and sport stations to play straight away, a tidier Home, and dark by default.
+
 ### Fixed
 
 - In a window between 760 and 1000 pixels wide, the player bar's Sleep
