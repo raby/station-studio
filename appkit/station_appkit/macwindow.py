@@ -374,7 +374,7 @@ class StationAppWindow(AppKit.NSObject):
 
     @objc.python_method
     def setAppearance(self, choice: str):
-        """Settings › Appearance, as the page's theme.js says it: "light" or
+        """Settings › General › Appearance, as the page's theme.js says it: "light" or
         "dark" sets the window's (its title bar, and what the page sees as
         the computer's setting), "system" goes back to the Mac's."""
         if self.window is None:
@@ -705,7 +705,7 @@ class StationAppWindow(AppKit.NSObject):
 def run(window_class, url: str, quit_server, bundle: Path | None = None, **options) -> int:
     """Show the app at `url` in its own window until it quits.
     `quit_server()` stops the app; `options` are for the subclass, but for
-    `appearance`: Settings › Appearance as last saved, to open in ("system",
+    `appearance`: Settings › General › Appearance as last saved, to open in ("system",
     "light" or "dark"; dark when not given)."""
     application = AppKit.NSApplication.sharedApplication()
     application.setActivationPolicy_(AppKit.NSApplicationActivationPolicyRegular)

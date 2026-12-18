@@ -1,4 +1,4 @@
-"""The app's own settings (Settings › App on the page), as Station Player
+"""The app's own settings (Settings › General on the page), as Station Player
 has them: whether it opens in a window of its own, whether it looks for
 new versions, and whether it starts when you log in.
 

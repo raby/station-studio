@@ -246,6 +246,8 @@ table.tracks { width: 100%; border-collapse: collapse; }
 }
 .form-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .form-row input { flex: 1; min-width: 180px; }
+/* Settings › General's Open on and Appearance: each label beside its menu. */
+.form-row.choice { align-items: center; margin-top: 10px; }
 .form-msg { font-size: 13px; color: var(--danger); min-height: 1.2em; margin-top: 6px; }
 .form-msg.ok { color: var(--ok); }
 /* Settings › Backup: what's in a chosen backup, and how a restore went */

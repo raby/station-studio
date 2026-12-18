@@ -1,4 +1,4 @@
-"""Settings › Appearance in all three apps: the same theme.js colours each
+"""Settings › General › Appearance in all three apps: the same theme.js colours each
 page before it's drawn, and each stylesheet's light colours hang off the
 data-theme it sets (not the computer's setting alone)."""
 from __future__ import annotations

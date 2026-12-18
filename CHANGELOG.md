@@ -6,6 +6,13 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Settings starts with General, which holds Appearance as well as this
+  version, updates, Start at login and the window of its own: it was App,
+  with Appearance a card of its own above it. Station Player and Station
+  Server have General first too.
+
 ## [1.32.0] - 2026-12-13
 
 Dark by default, and Every week by itself says which week comes next and when.

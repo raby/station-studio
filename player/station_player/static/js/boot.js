@@ -41,7 +41,7 @@
   }
   if (!S.lib.scanning) await restoreSession();
   if (showToken === 0) {  // the user hasn't opened something while it scanned
-    // A new window opens on the start page (Radio, unless Settings › App
+    // A new window opens on the start page (Radio, unless Settings › General
     // says Home); reloading stays where it was.
     let view = null;
     try { view = JSON.parse(sessionStorage.getItem("sp.view") || "null"); } catch { /* none */ }
