@@ -8,6 +8,10 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-18
+
+Settings opens on General, now with Start at login and Updates in it.
+
 ### Changed
 
 - Settings opens on General (it was App, the last tab), which now also

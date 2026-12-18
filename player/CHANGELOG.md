@@ -7,6 +7,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-18
+
+A shooting star and a small surprise in every ambient scene, Settings opening on General, and help for station makers.
+
 ### Added
 
 - Ambient mode: the odd shooting star crosses the night sky, and every
