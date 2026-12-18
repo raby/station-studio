@@ -56,6 +56,7 @@ const HELP = [
     ["Ambient in the sidebar fills the screen with a calm scene and its sound: ", ["Waves"], " on a shore, ", ["Rain"], " on the window, a ", ["Stream"], " in the woods, ", ["Birds"], " at dawn, a summer ", ["Night"], " with crickets, a log ", ["Fire"], ", or a ", ["Fish tank"], "."],
     "Where Station Player has a real recording for a scene it plays that, with who recorded it shown underneath; otherwise it makes the sound itself as it plays.",
     "It plays on its own or quietly under the radio, with its own volume. Set the sleep timer and it fades out with everything else.",
+    "Watch the night sky for the odd shooting star. And stay a while with any scene: now and then something small happens in it.",
     "Press Escape or Close to leave. The controls hide after a few seconds; move the mouse to bring them back.",
   ]],
   ["schedule", "Switching station at set times", [
