@@ -1,4 +1,4 @@
-"""Settings › App: the app's own settings and start at login
+"""Settings › General: the app's own settings and start at login
 (station_studio/appsettings.py)."""
 from __future__ import annotations
 

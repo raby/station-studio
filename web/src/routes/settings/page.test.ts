@@ -32,7 +32,7 @@ function json(body: unknown, status = 200): Response {
 
 type Call = [string, RequestInit | undefined];
 
-describe('Settings › App', () => {
+describe('Settings › General', () => {
   beforeEach(() => _reset());
   afterEach(() => cleanup());
 
@@ -233,7 +233,7 @@ describe('Settings › Exports', () => {
 });
 
 
-describe('Settings › Appearance', () => {
+describe('Settings › General › Appearance', () => {
   beforeEach(() => {
     _reset();
     localStorage.clear();
@@ -242,6 +242,20 @@ describe('Settings › Appearance', () => {
   afterEach(() => {
     cleanup();
     delete (window as unknown as { stationTheme?: unknown }).stationTheme;
+  });
+
+  it('is in General, the first card, which ends with Backup', async () => {
+    const fetchFn = vi.fn(async (url: string) =>
+      url === '/api/appearance' ? json({ appearance: 'dark' }) : json(appState()),
+    ) as unknown as typeof fetch;
+    const { findByTestId, container } = render(Page, { props: { fetchFn } });
+    const select = await findByTestId('appearance-select');
+    const headings = [...container.querySelectorAll('section.card > h2')].map((h) => h.textContent);
+    expect(headings[0]).toBe('General');
+    expect(headings.at(-1)).toBe('Backup');
+    expect(headings).not.toContain('App');
+    expect(headings).not.toContain('Appearance');
+    expect(select.closest('section')?.querySelector('h2')?.textContent).toBe('General');
   });
 
   it('shows the saved choice, even when Studio was started as a plain server', async () => {

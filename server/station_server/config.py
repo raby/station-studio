@@ -420,7 +420,7 @@ APPEARANCES = ("system", "light", "dark")
 
 
 def clean_appearance(value) -> str:
-    """Settings › App › Appearance: match the computer, light or dark."""
+    """Settings › General › Appearance: match the computer, light or dark."""
     if value not in APPEARANCES:
         raise ValueError("Appearance is system (match the computer), light or dark")
     return value

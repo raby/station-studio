@@ -403,7 +403,7 @@ class PlayerApp:
         url = st["url"]
         if on:
             if not self.store.config.studio:
-                raise ValueError("Recording is one of the studio tools: turn them on in Settings › App")
+                raise ValueError("Recording is one of the studio tools: turn them on in Settings › General")
             self.recorder.start(url, st.get("name") or url)
         else:
             self.recorder.stop(url)

@@ -35,7 +35,7 @@ every pull request that changes Station Server: open the pull request's
   › **Run anyway**. It installs for you only, with no administrator
   password, and adds Station Server to the Start menu.
 
-Then, on the station's computer, turn on **Settings › Start-up › Start Station
+Then, on the station's computer, turn on **Settings › General › Start Station
 Server when I log in**, so that after a restart, a power cut or Windows updates it
 starts in the background and puts the stations that were on air back on
 air. On a Mac it's also started again if it ever stops unexpectedly.

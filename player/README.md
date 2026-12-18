@@ -49,7 +49,7 @@ has downloads that carry everything they need, Python included:
   Settings › Apps.
 
 To update, press **Update now** when the player says a new version is
-out (or Settings › App › Check for updates). From 0.16.0 on it
+out (or Settings › General › Check for updates). From 0.16.0 on it
 downloads the new version itself, checks the file against the SHA-256
 GitHub publishes for it, installs it and restarts. Downloading and
 installing over the old one by hand works too. An older copy still
@@ -76,7 +76,7 @@ also has the wheel attached, for installing without PyPI.
 
 ### Open it like a normal app
 
-In **Settings › App**, turn on the shortcut and Station
+In **Settings › General**, turn on the shortcut and Station
 Player appears in the Start menu and on the desktop (Windows), in
 Applications, Launchpad and Spotlight (macOS), or in the apps menu
 (Linux). Opening it starts the player in the background and opens its
@@ -115,11 +115,11 @@ from the Dock (and from `~/Applications/Chrome Apps`) and keep this one.
 Elsewhere (Windows, and pipx installs): with Google Chrome, Microsoft Edge or Brave installed, Station Player
 opens in a plain window of its own, with no tabs or address bar, kept
 separate from your browsing. Without one of them it opens in a browser
-tab. Turn the window off under **Settings › App**.
+tab. Turn the window off under **Settings › General**.
 
 That window still counts as one of the browser's: in the Dock and
 Alt-Tab it shows as Chrome (or Edge, or Brave). **Install Station Player
-as an app** under Settings › App gives it its own name and icon
+as an app** under Settings › General gives it its own name and icon
 there, and Station Player opens that way from then on.
 Installed that way, right-clicking its icon in the Dock or taskbar
 offers **Play / Pause** and **Next** (an app installed by an earlier
@@ -156,7 +156,7 @@ people who make a station, add playlists exported from station-studio
 or iTunes, recording radio, the Recordings page and the play log for
 PRS / PPL returns; a **Studio** badge beside the name shows they're on.
 
-Turn them on or off in **Settings › App › Show the studio tools**.
+Turn them on or off in **Settings › General › Show the studio tools**.
 Turning them off hides those features (stopping any recording); your
 recordings, playlists and play log are kept. A new install starts with
 them on only when station-studio is on the same computer (it finds
@@ -439,7 +439,7 @@ on the phone.
 
 Once a day Station Player asks GitHub for the newest Station Player
 release (nothing else is sent). When there's a newer one, the sidebar says so,
-with **Update now**; Settings › App also has **Check for updates**.
+with **Update now**; Settings › General also has **Check for updates**.
 
 Updating keeps your stations, playlists and settings:
 
@@ -456,7 +456,7 @@ Updating keeps your stations, playlists and settings:
 
 The open window reloads into the new version by itself. Recordings
 running at the time are stopped and saved first. Turn the daily check
-off under Settings › App.
+off under Settings › General.
 
 ## A note on Station Studio's example stations
 

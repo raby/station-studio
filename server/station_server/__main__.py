@@ -265,7 +265,7 @@ def _offer_move(port: int, url: str) -> bool:
 
 
 def _saved_appearance(home: Path | None = None) -> str | None:
-    """Settings › App › Appearance as last saved, for the Mac window to
+    """Settings › General › Appearance as last saved, for the Mac window to
     open in (None when there's none: theme.js's default)."""
     import json
 

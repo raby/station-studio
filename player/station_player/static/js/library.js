@@ -20,7 +20,7 @@ function renderErrors(extra) {
   // on the Music settings page, so here it's one line pointing there.
   const gone = (S.lib.sources || []).filter((s) => !s.exists);
   const errors = S.lib.errors.filter((e) => !gone.some((s) => e.includes(s.path)));
-  const onMusicPage = S.view.type === "settings" && (S.view.tab || "music") === "music";
+  const onMusicPage = S.view.type === "settings" && S.view.tab === "music";
   const goneLine = gone.length && !onMusicPage ? el("div", {},
     gone.length === 1 ? `The ${gone[0].kind === "music" ? "music folder" : "playlist library"} “${gone[0].name || gone[0].path}” can't be found. ` : `${gone.length} of your music sources can't be found. `,
     el("button", {
@@ -74,7 +74,7 @@ function moveFirstText() {
     : "To update, quit Station Player, drag it into your Applications folder and open it from there.";
 }
 
-// The same, for Settings › App, with or without a new version out.
+// The same, for Settings › General, with or without a new version out.
 function movedFirstSettingsText() {
   return "Station Player is open from its disk image or Downloads, where Update now and start at login can't work."
     + (NATIVE ? "" : " Quit Station Player, drag it into your Applications folder and open it from there.");

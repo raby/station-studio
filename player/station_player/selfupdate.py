@@ -1,4 +1,4 @@
-"""Update Station Player from inside the app (Settings › App, or the
+"""Update Station Player from inside the app (Settings › General, or the
 new-version notice), so nobody needs a terminal or a fresh download.
 
 The downloaded Mac and Windows apps fetch the new version's installer

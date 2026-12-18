@@ -165,14 +165,14 @@ async function api(path, body) {
   return data;
 }
 
-// When this window last changed Settings › App › Appearance (see setState).
+// When this window last changed Settings › General › Appearance (see setState).
 let appearanceChangedAt = -Infinity;
 
 // askedAt: when the state was asked for (the 2-second poll says).
 function setState(state, { askedAt = Infinity } = {}) {
   S.state = state;
   S.stateAt = performance.now();
-  // Light or dark (theme.js): what Settings › App says, also when it's
+  // Light or dark (theme.js): what Settings › General says, also when it's
   // changed in another window. Not a poll asked before this window's own
   // change (it would put the old one back for a moment), nor a phone
   // (Phone access), which follows the phone, as Station Player's remote does.
@@ -1258,19 +1258,22 @@ function renderLog() {
   );
 }
 
+// General first and Backup last, as in Station Player and Station Studio;
+// between them, roughly the order a station's set up in.
 const SETTINGS_TABS = [
-  ["startup", "Start-up", "power"],
-  ["alerts", "Alerts", "bell"],
-  ["phone", "Phone access", "phone"],
+  ["general", "General", "app"],
   ["studio", "Station Studio", "link"],
-  ["website", "Website", "globe"],
   ["internet", "Internet", "tower"],
-  ["updates", "Updates", "refresh"],
+  ["website", "Website", "globe"],
+  ["phone", "Phone access", "phone"],
+  ["alerts", "Alerts", "bell"],
   ["backup", "Backup", "download"],
-  ["app", "App", "app"],
 ];
+// Tabs that General took in, for links made before (the Mac app's Check
+// for Updates… asks for "updates", and an older window may ask for these).
+const OLD_SETTINGS_TABS = { app: "general", startup: "general", updates: "general" };
 
-// Settings › App › Appearance: light or dark, or the computer's.
+// Settings › General › Appearance: light or dark, or the computer's.
 function appearanceSetting() {
   const choice = el("select", { id: "appearance" },
     [["system", "Match the computer"], ["light", "Light"], ["dark", "Dark"]].map(([v, words]) => el("option", { value: v }, words)));
@@ -1300,24 +1303,18 @@ function renderSettings() {
     try { setState(await api("/api/settings", { login: login.checked })); toast("Saved"); } catch (e) { toast(e.message); login.checked = !login.checked; }
   });
   const pages = {
-    startup: () => [
-      el("h2", {}, "Start when this computer starts"),
-      el("label", { class: "check", style: "display:flex;gap:8px;align-items:center" }, login, "Start Station Server when I log in"),
-      S.state?.move_first ? el("p", { class: "help" }, movedFirstSettingsText()) : null,
-      el("p", { class: "help" }, "Turn this on for the station's computer: after a restart, a power cut or Windows updates, Station Server starts in the background and the stations that were on air go back on air, with no window until you open one. On a Mac it is also started again if it ever stops unexpectedly. For a computer nobody logs in to, set Windows or macOS to log in automatically."),
-    ],
-    alerts: () => [alertsSettings()],
-    phone: () => [phoneSettings()],
-    studio: () => [studioSettings()],
-    website: () => [websiteSettings()],
-    internet: () => [internetSettings()],
-    updates: () => [updateSettings()],
-    backup: () => [backupSettings()],
-    app: () => [
+    general: () => [
       el("p", { class: "help" }, "Station Server runs in the background; this window is how you see it. Closing the window leaves the stations on air. Quit Station Server takes them off air."),
       appearanceSetting(),
       el("label", { class: "check", style: "display:flex;gap:8px;align-items:center" }, own,
         S.state?.mac_app ? "Open in Station Server's own window, not a browser tab" : "Open in a window of its own (with Chrome, Edge or Brave)"),
+      el("h3", {}, "Start when this computer starts"),
+      el("label", { class: "check", style: "display:flex;gap:8px;align-items:center" }, login, "Start Station Server when I log in"),
+      // Why it's greyed out is said once, under Updates, with Move to Applications.
+      S.state?.move_first ? el("p", { class: "help" }, "This works once Station Server is in your Applications folder: see Updates, below.") : null,
+      el("p", { class: "help" }, "Turn this on for the station's computer: after a restart, a power cut or Windows updates, Station Server starts in the background and the stations that were on air go back on air, with no window until you open one. On a Mac it is also started again if it ever stops unexpectedly. For a computer nobody logs in to, set Windows or macOS to log in automatically."),
+      el("h3", { id: "updates-heading" }, "Updates"),
+      updateSettings(),
       // The Mac app has its own Dock icon already.
       S.state?.mac_app ? null : [
         el("h3", {}, "Its own icon in the Dock or taskbar"),
@@ -1329,8 +1326,18 @@ function renderSettings() {
       el("h3", {}, "ffmpeg"),
       el("p", { class: "help" }, S.state?.ffmpeg ? `Using ${S.state.ffmpeg}` : (S.state?.ffmpeg_error || "")),
     ],
+    studio: () => [studioSettings()],
+    internet: () => [internetSettings()],
+    website: () => [websiteSettings()],
+    phone: () => [phoneSettings()],
+    alerts: () => [alertsSettings()],
+    backup: () => [backupSettings()],
   };
-  const tab = SETTINGS_TABS.some((t) => t[0] === S.view.tab) ? S.view.tab : "startup";
+  // Asked for Updates (the Mac app's Check for Updates…): General, scrolled to it.
+  const toUpdates = S.view.tab === "updates";
+  if (OLD_SETTINGS_TABS[S.view.tab]) S.view.tab = OLD_SETTINGS_TABS[S.view.tab];
+  const tab = SETTINGS_TABS.some((t) => t[0] === S.view.tab) ? S.view.tab : "general";
+  if (toUpdates) requestAnimationFrame(() => $("#updates-heading")?.scrollIntoView({ block: "start" }));
   return el("div", { class: "settings" },
     el("div", { class: "view-head" }, el("div", {}, el("h1", {}, "Settings"))),
     tabBar("Settings pages", SETTINGS_TABS, tab, (id) => { S.view.tab = id; render(); }),
@@ -1924,7 +1931,7 @@ function renderHelp() {
       p("Then Save and Go on air. A SHOUTcast server takes one source at a time: stop Winamp's SHOUTcast plugin before going on air, or the server refuses Station Server."),
       h2("Switching over from Winamp"),
       el("ol", { class: "help steps" },
-        el("li", {}, "On the station's computer, install Station Server, copy the music onto it, and turn on Settings › Start-up › Start Station Server when I log in."),
+        el("li", {}, "On the station's computer, install Station Server, copy the music onto it, and turn on Settings › General › Start Station Server when I log in."),
         el("li", {}, "Add the station: its exports folder and music folders, and in Edit › Server the live server's address, port and source password. Under Test stream, enter a spare stream: another port of the server, or stream 2 of a SHOUTcast 2 server."),
         el("li", {}, "Set up Settings › Alerts, and a fallback folder in Edit › Station."),
         el("li", {}, "Press Ready check on the station's page and fix anything marked ✕."),
@@ -1997,7 +2004,7 @@ function renderHelp() {
     ],
     unattended: () => [
       el("h2", {}, "Running unattended"),
-      p("Turn on Settings › Start-up › Start Station Server when I log in. After a restart, a power cut or Windows updates, it starts in the background and the stations that were on air go back on air. Closing this window leaves them on air; Quit takes them off."),
+      p("Turn on Settings › General › Start Station Server when I log in. After a restart, a power cut or Windows updates, it starts in the background and the stations that were on air go back on air. Closing this window leaves them on air; Quit takes them off."),
       p("While a station is on air the computer doesn't go to sleep by itself (the screen can still turn off). If the server can't be reached, or the music's drive isn't there yet, the station shows Trying again… and keeps trying until it's on air; it does the same if the broadcast ever fails."),
       p("For a computer nobody is at, after a power cut: set it to switch itself back on when the power returns (a setting in the BIOS, often called Restore on AC power loss), and let Windows sign in by itself, since Station Server starts when you sign in. Also check Windows Update's active hours, so restarts happen when it suits you."),
       h2("Alerts"),
@@ -2010,8 +2017,8 @@ function renderHelp() {
       p("Moving to another computer? Copy the music across too, restore the backup there, and check each station's playlist and music folders (Edit › Station). Link Station Studio to the new computer, then take the stations off air on the old one before putting them on air on the new: a server takes one source at a time."),
       h2("Its own app, and new versions"),
       p("On a Mac, the downloaded Station Server has a window of its own, like Apple Music: closing the window leaves the stations on air, clicking its Dock icon brings it back, and its menus have Go, Settings (⌘,) and Quit (⌘Q). Right-click its Dock icon for Add a station and Play log."),
-      p("Settings › App › Install as app gives Station Server its own icon in the Dock or taskbar, with Add a station and Play log on its menu. Opened from there when Station Server isn't running, the window starts it."),
-      p("When a new version is out, a note at the foot of the sidebar offers Update now. Station Server downloads it from its GitHub page, checks it's the genuine file and restarts; stations that were on air go back on air. Settings › Updates has Check for updates, and can stop it asking GitHub."),
+      p("Settings › General › Install as app gives Station Server its own icon in the Dock or taskbar, with Add a station and Play log on its menu. Opened from there when Station Server isn't running, the window starts it."),
+      p("When a new version is out, a note at the foot of the sidebar offers Update now. Station Server downloads it from its GitHub page, checks it's the genuine file and restarts; stations that were on air go back on air. Settings › General has Check for updates, and can stop it asking GitHub."),
     ],
     stream: () => [
       el("h2", {}, "Streaming from this computer"),

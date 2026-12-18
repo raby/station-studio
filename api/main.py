@@ -234,7 +234,7 @@ class AppearanceIn(BaseModel):
 
 @app.get("/api/appearance", include_in_schema=False)
 def get_appearance() -> dict:
-    """Settings › Appearance: "dark" (the default), "light" or "system"
+    """Settings › General › Appearance: "dark" (the default), "light" or "system"
     (match the computer). Kept with the app's other settings, so the Mac or Windows
     window and a browser tab agree; there however Studio was started."""
     from station_studio import appsettings

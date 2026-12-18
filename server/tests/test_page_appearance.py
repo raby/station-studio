@@ -1,4 +1,4 @@
-"""Settings › App › Appearance on the page (static/app.js setState), run in
+"""Settings › General › Appearance on the page (static/app.js setState), run in
 Node: it follows what the app says, also from another window, but not on
 a phone (Phone access follows the phone), and not from a poll that was
 asked for before this window's own change (that would put the old
