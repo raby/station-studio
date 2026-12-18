@@ -7,6 +7,13 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Added
+
+- Help › Radio points station makers to a new page on the docs site,
+  Get your station into Station Player: adding it by its link, being
+  found in Discover through Radio Browser, and showing what's on with
+  Station Server.
+
 ### Changed
 
 - Settings opens on General (it was App, the last tab), with this version

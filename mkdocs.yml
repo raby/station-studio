@@ -134,6 +134,7 @@ nav:
       - CLI: reference/cli.md
   - Station Player:
       - player/index.md
+      - Get your station into Station Player: player/your-station.md
   - Station Server:
       - server/index.md
   - Architecture:

@@ -2092,6 +2092,16 @@ def test_help_page(page):
     docs = apps.get_by_role("link", name="Which app do I need?")
     sync_api.expect(docs).to_have_attribute("href", "https://raby.github.io/station-studio/which-app/")
     sync_api.expect(docs).to_have_attribute("target", "_blank")
+    # Radio: Go to Stations, and for station makers, the docs site's page
+    # on getting a station into Station Player (there in this repository).
+    radio = page.locator("#help-radio")
+    sync_api.expect(radio.get_by_role("button", name="Go to Stations")).to_be_visible()
+    yours = radio.get_by_role("link", name="Get your station in")
+    sync_api.expect(yours).to_have_attribute("href", "https://raby.github.io/station-studio/player/your-station/")
+    sync_api.expect(yours).to_have_attribute("target", "_blank")
+    docs_dir = Path(__file__).resolve().parents[2] / "docs"
+    if docs_dir.is_dir():
+        assert (docs_dir / "player" / "your-station.md").is_file()
     # Report a problem: a new issue with this copy's version filled in.
     report = page.locator("#help-report").get_by_role("link", name="Report a problem")
     href = report.get_attribute("href")
