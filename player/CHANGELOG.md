@@ -9,6 +9,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ### Added
 
+- Ambient mode: the odd shooting star crosses the night sky, and every
+  scene now has a small surprise of its own, now and then, for anyone
+  who stays a while. With reduced motion on, scenes stay still as
+  before.
 - Help › Radio points station makers to a new page on the docs site,
   Get your station into Station Player: adding it by its link, being
   found in Discover through Radio Browser, and showing what's on with

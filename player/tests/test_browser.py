@@ -358,6 +358,69 @@ def test_the_fire_smoulders_rather_than_flickers(page):
     assert got["dips"] == pytest.approx(got["firstDips"] / 2, rel=0.15)  # half as often
 
 
+def test_ambient_shooting_stars_and_easter_eggs(page):
+    """Now and then: the odd shooting star at night, and in each scene a
+    rarer Easter egg. Each scene's frame is drawn twice at the same moment,
+    with and without its egg, so nothing else moves between them."""
+    lengths = {"waves": 2.6, "rain": 16, "stream": 24, "birds": 45, "night": 8, "fire": 18, "fish": 20}
+    for scene, length in lengths.items():
+        changed = page.evaluate("""([scene, length]) => {
+          const draw = { fish: drawFish, waves: drawSea, birds: drawDawn, rain: drawRain, fire: drawFire,
+            night: drawNight, stream: drawStream }[scene];
+          const cv = document.createElement("canvas");
+          cv.width = 600; cv.height = 400;
+          const g = cv.getContext("2d");
+          const t = 1000, later = { at: 1e9, seed: 0.37 };
+          const frame = (moments) => {
+            AMB.moments = moments;
+            AMB.last = t;  // no time passes between frames: nothing moves
+            draw(g, 600, 400, t, 1);
+            return g.getImageData(0, 0, 600, 400).data;
+          };
+          AMB.things = [];
+          frame({ egg: { ...later }, star: { ...later } });
+          const plain = frame({ egg: { ...later }, star: { ...later } });
+          const egg = frame({ egg: { at: t - length / 2, seed: 0.37 }, star: { ...later } });
+          let n = 0;
+          for (let i = 0; i < plain.length; i += 4) if (Math.abs(plain[i] - egg[i]) + Math.abs(plain[i + 1] - egg[i + 1]) > 24) n++;
+          return n;
+        }""", [scene, length])
+        assert changed > 60, (scene, changed)
+    # The shooting star, at night.
+    star = page.evaluate("""() => {
+      const cv = document.createElement("canvas");
+      cv.width = 600; cv.height = 400;
+      const g = cv.getContext("2d");
+      const t = 500, later = { at: 1e9, seed: 0.2 };
+      const frame = (star) => { AMB.moments = { egg: { ...later }, star }; AMB.last = t; drawNight(g, 600, 400, t, 1);
+        return g.getImageData(0, 0, 600, 400).data; };
+      AMB.things = [];
+      frame({ ...later });
+      const plain = frame({ ...later }), shot = frame({ at: t - 0.5, seed: 0.2 });
+      let n = 0;
+      for (let i = 0; i < plain.length; i += 4) if (plain[i] !== shot[i]) n++;
+      return n;
+    }""")
+    assert star > 20
+    # When: an egg not in a scene's first minute and a half (nor ever in
+    # the still frame shown for reduced motion, which is always t = 0),
+    # then 4 to 8 minutes after the last; a star every 15 to 45 seconds.
+    got = page.evaluate("""() => {
+      AMB.moments = {};
+      const at0 = moment("egg", 0, { ...EGG, length: 10 });
+      const first = AMB.moments.egg.at;
+      const during = moment("egg", first + 5, { ...EGG, length: 10 });
+      const after = moment("egg", first + 11, { ...EGG, length: 10 });
+      const next = AMB.moments.egg.at - (first + 11);
+      moment("star", 0, STAR);
+      return { at0, first, during: during && during.p, after, next, star: AMB.moments.star.at };
+    }""")
+    assert got["at0"] is None and got["after"] is None
+    assert 90 <= got["first"] <= 240 and abs(got["during"] - 0.5) < 1e-9
+    assert 240 <= got["next"] <= 480
+    assert 6 <= got["star"] <= 20
+
+
 def test_ambient_plays_a_recording_when_there_is_one(page, tmp_path):
     # A recording for Rain, as the app would ship it in static/ambient/.
     rec = tone(tmp_path / "rain.wav", 2.0, 0.3, 300).read_bytes()

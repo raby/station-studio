@@ -8,7 +8,7 @@
 const AMBIENT_SCENES = [["waves", "Waves"], ["rain", "Rain"], ["stream", "Stream"], ["birds", "Birds"],
   ["night", "Night"], ["fire", "Fire"], ["fish", "Fish tank"]];
 const AMB = { scene: store("ambient-scene") || "waves", volume: Number(store("ambient-volume") ?? 0.6),
-  ctx: null, out: null, sound: null, raf: 0, t0: 0, hideTimer: null, things: [], buffers: {} };
+  ctx: null, out: null, sound: null, raf: 0, t0: 0, hideTimer: null, things: [], moments: {}, buffers: {} };
 
 function openAmbient() {
   const box = $("#ambient");
@@ -59,6 +59,7 @@ function setAmbientScene(key) {
   store("ambient-scene", key);
   for (const b of document.querySelectorAll("#ambient .seg")) b.setAttribute("aria-pressed", String(b.dataset.scene === key));
   AMB.things = [];
+  AMB.moments = {};
   AMB.t0 = performance.now();
   AMB.last = 0;
   $("#ambient .ambient-credit").hidden = true;
@@ -458,6 +459,33 @@ document.addEventListener("visibilitychange", () => {
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
+// ---- now and then, something to spot
+// The odd shooting star at night, and in every scene a rarer Easter egg:
+// a dolphin leaping, a heart drawn on the misted window, a paper boat, a
+// balloon, an owl's eyes, a marshmallow toasting, a crab. Each is a
+// "moment": it comes at a random time in the scene's own seconds (so the
+// still frame shown for reduced motion has none), lasts `length` seconds,
+// and comes again a while after.
+const EGG = { first: [90, 240], every: [240, 480] };
+const STAR = { first: [6, 20], every: [15, 45], length: 1.2 };
+
+// How far through moment `name` the scene is at t (0 to 1), with the
+// moment's own random `seed` for where it happens; null when it isn't on.
+function moment(name, t, { first, every, length }) {
+  let m = AMB.moments[name];
+  if (!m) m = AMB.moments[name] = { at: t + rand(...first), seed: Math.random() };
+  if (t < m.at) return null;
+  const p = (t - m.at) / length;
+  if (p < 1) return { p, seed: m.seed };
+  Object.assign(m, { at: t + rand(...every), seed: Math.random() });
+  return null;
+}
+const eggOf = (t, length) => moment("egg", t, { ...EGG, length });
+// Another number from 0 to 1 from a moment's seed, the same each frame.
+const part = (seed, k) => steady(seed * 977 + k * 13.1);
+// 0 at either end of a moment, rising to 1 over `edge` of it.
+const fade = (p, edge = 0.15) => Math.max(0, Math.min(1, p / edge, (1 - p) / edge));
+
 function drawSea(g, w, h, t) {
   const sky = g.createLinearGradient(0, 0, 0, h * 0.55);
   sky.addColorStop(0, "#1d2a52");
@@ -470,7 +498,8 @@ function drawSea(g, w, h, t) {
   g.arc(w * 0.68, h * 0.5, Math.min(w, h) * 0.07, 0, Math.PI * 2);
   g.fill();
   const bands = [["#2a3f74", 0.5, 0.004, 0.25], ["#24366a", 0.58, 0.006, 0.4], ["#1c2c5c", 0.68, 0.008, 0.6], ["#16234d", 0.8, 0.011, 0.9]];
-  for (const [color, top, amp, speed] of bands) {
+  for (const [i, [color, top, amp, speed]] of bands.entries()) {
+    if (i === 2) dolphin(g, w, h, t);
     g.fillStyle = color;
     g.beginPath();
     g.moveTo(0, h);
@@ -488,6 +517,52 @@ function drawSea(g, w, h, t) {
     const spread = w * (0.015 + (i / 60) * 0.08);
     const x = w * 0.68 + Math.sin(i * 12.9 + t * 0.8) * spread;
     g.fillRect(x - spread * 0.4, y, spread * (0.3 + 0.5 * Math.abs(Math.sin(i * 7.3 + t))), 1.5);
+  }
+}
+
+// Waves' Easter egg: a dolphin leaps from the sea and back in.
+function dolphin(g, w, h, t) {
+  const m = eggOf(t, 2.6);
+  if (!m) return;
+  const dir = part(m.seed, 1) < 0.5 ? 1 : -1;
+  const span = Math.min(w, h) * 0.26;
+  // A long low arc, about 45 degrees as it leaves the water, its middle
+  // somewhere across the middle half of the sea.
+  const across = span * 1.6, rise = span * 0.5;
+  const x0 = w * (0.25 + part(m.seed, 2) * 0.5) - dir * across / 2, sea = h * 0.67;
+  const x = x0 + dir * across * m.p, y = sea - Math.sin(Math.PI * m.p) * rise;
+  const len = span * 0.4;
+  g.save();
+  g.translate(x, y);
+  // Facing the way it goes, nose up as it leaves the water and down as it
+  // goes back in (drawn facing right, then turned round if it goes left).
+  g.scale(dir, 1);
+  g.rotate(Math.atan2(-Math.cos(Math.PI * m.p) * Math.PI * rise, across));
+  // Grey-blue, to show against the dark sea and the sunset alike.
+  g.fillStyle = "#7d8bb5";
+  g.beginPath();
+  g.ellipse(0, 0, len / 2, len * 0.12, 0, 0, Math.PI * 2);
+  g.moveTo(len * 0.42, -len * 0.04);
+  g.lineTo(len * 0.62, len * 0.01);
+  g.lineTo(len * 0.42, len * 0.06);
+  g.moveTo(-len * 0.05, -len * 0.08);
+  g.lineTo(-len * 0.2, -len * 0.28);
+  g.lineTo(len * 0.08, -len * 0.08);
+  g.moveTo(-len * 0.42, 0);
+  g.lineTo(-len * 0.62, -len * 0.14);
+  g.lineTo(-len * 0.58, len * 0.12);
+  g.fill();
+  g.restore();
+  // A splash where it leaves the water and where it goes back in.
+  g.fillStyle = "rgba(255, 240, 220, .7)";
+  for (const [at, from] of [[0, 0], [1, 0.85]]) {
+    const k = (m.p - from) / 0.15;
+    if (k < 0 || k > 1) continue;
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI * (0.15 + i / 6 * 0.7);
+      const r = span * 0.12 * k;
+      g.fillRect(x0 + dir * across * at - Math.cos(a) * r, sea - Math.sin(a) * r * (1 - k) * 2, 3, 3);
+    }
   }
 }
 
@@ -519,6 +594,7 @@ function drawFish(g, w, h, t, dpr) {
     g.quadraticCurveTo(x + Math.sin(t * 0.8 + i) * 30 * dpr, h * 0.86, x + Math.sin(t * 0.6 + i * 2) * 18 * dpr, h * (0.7 + (i % 3) * 0.05));
     g.stroke();
   }
+  crab(g, w, h, t, dpr);
   if (!AMB.things.length) {
     const colors = ["#ff8a3d", "#ffd23f", "#4fd1c5", "#f25f5c", "#a78bfa", "#ffb4a2"];
     for (let i = 0; i < 9; i++) {
@@ -563,6 +639,45 @@ function drawFish(g, w, h, t, dpr) {
   }
 }
 
+// The fish tank's Easter egg: a crab scuttles sideways along the bottom.
+function crab(g, w, h, t, dpr) {
+  const m = eggOf(t, 20);
+  if (!m) return;
+  const dir = part(m.seed, 1) < 0.5 ? 1 : -1;
+  const c = Math.min(w, h) * 0.03;
+  const x = dir > 0 ? -c * 3 + (w + c * 6) * m.p : w + c * 3 - (w + c * 6) * m.p;
+  const y = h - c * 1.8 - Math.abs(Math.sin(t * 12)) * c * 0.06;
+  g.strokeStyle = "#b8402c";
+  g.lineWidth = Math.max(1.5, c * 0.12);
+  g.lineCap = "round";
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 3; j++) {
+      const kick = Math.sin(t * 12 + j * 2 + side) * c * 0.18;
+      g.beginPath();
+      g.moveTo(x + side * c * (0.5 + j * 0.15), y + c * 0.1);
+      g.lineTo(x + side * c * (1.05 + j * 0.15) + kick, y + c * 0.7);
+      g.stroke();
+    }
+    // Eyes on stalks, and a claw raised each side.
+    g.beginPath();
+    g.moveTo(x + side * c * 0.25, y - c * 0.4);
+    g.lineTo(x + side * c * 0.3, y - c * 0.85);
+    g.stroke();
+    g.fillStyle = "#e0553d";
+    g.beginPath();
+    g.arc(x + side * c * 1.15, y - c * 0.55, c * 0.32, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#0b1a26";
+    g.beginPath();
+    g.arc(x + side * c * 0.3, y - c * 0.9, c * 0.1, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = "#e0553d";
+  g.beginPath();
+  g.ellipse(x, y, c, c * 0.6, 0, 0, Math.PI * 2);
+  g.fill();
+}
+
 function drawDawn(g, w, h, t, dpr) {
   const sky = g.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, "#2b2d5c");
@@ -577,6 +692,7 @@ function drawDawn(g, w, h, t, dpr) {
   g.beginPath();
   g.arc(w * 0.3, h * (0.78 - rise * 0.12), Math.min(w, h) * 0.08, 0, Math.PI * 2);
   g.fill();
+  balloon(g, w, h, t);
   const hills = [["#5b3a5e", 0.72, 0.05, 2.3], ["#3d2a4a", 0.8, 0.06, 1.6], ["#251a33", 0.9, 0.04, 3.1]];
   for (const [color, top, amp, freq] of hills) {
     g.fillStyle = color;
@@ -607,6 +723,42 @@ function drawDawn(g, w, h, t, dpr) {
     g.quadraticCurveTo(b.x + b.size * 0.4, y - b.size * 0.3, b.x + b.size, y - b.size * flap);
     g.stroke();
   }
+}
+
+// Birds' Easter egg: a hot-air balloon drifts slowly across the dawn.
+function balloon(g, w, h, t) {
+  const m = eggOf(t, 45);
+  if (!m) return;
+  const r = Math.min(w, h) * 0.045;
+  const x = -r * 2 + (w + r * 4) * m.p;
+  const y = h * (0.22 + part(m.seed, 1) * 0.14) - m.p * h * 0.05 + Math.sin(t * 0.5) * r * 0.1;
+  g.save();
+  g.globalAlpha = 0.92;
+  // The envelope: round at the top, narrowing to its neck, in stripes.
+  g.beginPath();
+  g.arc(x, y, r, Math.PI * 0.85, Math.PI * 0.15);
+  g.quadraticCurveTo(x + r * 0.75, y + r * 0.95, x + r * 0.25, y + r * 1.25);
+  g.lineTo(x - r * 0.25, y + r * 1.25);
+  g.quadraticCurveTo(x - r * 0.75, y + r * 0.95, x + Math.cos(Math.PI * 0.85) * r, y + Math.sin(Math.PI * 0.85) * r);
+  g.save();
+  g.clip();
+  const stripes = ["#c8553d", "#f2a65a", "#e9c46a", "#f2a65a"];
+  for (let i = -3; i < 3; i++) {
+    g.fillStyle = stripes[(i + 3) % stripes.length];
+    g.fillRect(x + i * r / 3, y - r * 1.1, r / 3 + 1, r * 2.5);
+  }
+  g.restore();
+  g.strokeStyle = "#3b2a2a";
+  g.lineWidth = Math.max(1, r * 0.03);
+  g.beginPath();
+  g.moveTo(x - r * 0.25, y + r * 1.25);
+  g.lineTo(x - r * 0.18, y + r * 1.55);
+  g.moveTo(x + r * 0.25, y + r * 1.25);
+  g.lineTo(x + r * 0.18, y + r * 1.55);
+  g.stroke();
+  g.fillStyle = "#4a3026";
+  g.fillRect(x - r * 0.2, y + r * 1.55, r * 0.4, r * 0.28);
+  g.restore();
 }
 
 // The same "random" number for the same i, for things that mustn't
@@ -680,6 +832,35 @@ function drawRain(g, w, h, t, dpr) {
     g.arc(b.x - b.r * 0.3, b.y - b.r * 0.35, b.r * 0.3, 0, Math.PI * 2);
     g.fill();
   }
+  heartOnTheGlass(g, w, h, t, dpr);
+}
+
+// Rain's Easter egg: a heart traced by a finger on the misted window,
+// drawn in a few seconds and fading slowly away.
+function heartOnTheGlass(g, w, h, t, dpr) {
+  const m = eggOf(t, 16);
+  if (!m) return;
+  const cx = w * (0.2 + part(m.seed, 1) * 0.6), cy = h * (0.25 + part(m.seed, 2) * 0.4);
+  const size = Math.min(w, h) * 0.06 / 16;
+  const drawn = Math.min(1, m.p / 0.25);
+  const left = m.p < 0.6 ? 1 : 1 - (m.p - 0.6) / 0.4;
+  const n = Math.round(80 * drawn);
+  if (n < 2) return;
+  g.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const u = i / 80 * Math.PI * 2;
+    const hx = 16 * Math.sin(u) ** 3;
+    const hy = -(13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u));
+    g.lineTo(cx + hx * size, cy + hy * size);
+  }
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.strokeStyle = `rgba(220, 235, 255, ${0.28 * left})`;
+  g.lineWidth = 6 * dpr;
+  g.stroke();
+  g.strokeStyle = `rgba(255, 255, 255, ${0.16 * left})`;
+  g.lineWidth = 2 * dpr;
+  g.stroke();
 }
 
 // A stream through the woods.
@@ -750,6 +931,7 @@ function drawStream(g, w, h, t, dpr) {
     g.ellipse(r.x - r.r * 0.15, y, r.r * (1.05 + 0.05 * Math.sin(t * 4 + r.x)), r.r * 0.3, 0, Math.PI * 0.55, Math.PI * 1.25);
     g.stroke();
   }
+  paperBoat(g, w, h, t, dpr, top, bottom);
   // Grass in front, swaying.
   g.strokeStyle = "#24472f";
   g.lineWidth = 3 * dpr;
@@ -761,6 +943,36 @@ function drawStream(g, w, h, t, dpr) {
     g.quadraticCurveTo(x, h - tall / 2, x + Math.sin(t * 0.9 + i) * 10 * dpr + 6 * dpr, h - tall);
     g.stroke();
   }
+}
+
+// The stream's Easter egg: a paper boat floats by on the water.
+function paperBoat(g, w, h, t, dpr, top, bottom) {
+  const m = eggOf(t, 24);
+  if (!m) return;
+  const b = Math.min(w, h) * 0.045;
+  const x = -b * 2 + (w + b * 4) * m.p;
+  const y = top(x) + (bottom(x) - top(x)) * (0.35 + part(m.seed, 1) * 0.35) + Math.sin(t * 2) * 1.5 * dpr;
+  g.save();
+  g.translate(x, y);
+  g.rotate(Math.sin(t * 1.3) * 0.06);
+  g.fillStyle = "rgba(20, 50, 60, .25)";
+  g.beginPath();
+  g.ellipse(0, b * 0.2, b * 0.9, b * 0.12, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#f4f1e8";
+  g.beginPath();
+  g.moveTo(-b, -b * 0.35);
+  g.lineTo(b, -b * 0.35);
+  g.lineTo(b * 0.6, b * 0.15);
+  g.lineTo(-b * 0.6, b * 0.15);
+  g.fill();
+  g.fillStyle = "#e2dccb";
+  g.beginPath();
+  g.moveTo(-b * 0.45, -b * 0.35);
+  g.lineTo(0, -b * 1.2);
+  g.lineTo(b * 0.45, -b * 0.35);
+  g.fill();
+  g.restore();
 }
 
 // A summer night: stars, the moon over the trees, fireflies.
@@ -787,6 +999,7 @@ function drawNight(g, w, h, t, dpr) {
     g.fillStyle = `rgba(255, 255, 240, ${0.675 + 0.325 * Math.abs(Math.sin(t * s.speed + s.phase))})`;
     g.fillRect(s.x, s.y, s.r * 2, s.r * 2);
   }
+  shootingStar(g, w, h, t, dpr);
   const mr = Math.min(w, h) * 0.05;
   glow(g, w * 0.78, h * 0.2, mr * 5, "220, 225, 255", 0.18);
   g.fillStyle = "#f2eed8";
@@ -817,12 +1030,60 @@ function drawNight(g, w, h, t, dpr) {
     g.lineTo(x + th * 0.22, y);
     g.fill();
   }
+  owl(g, w, h, t, dpr, ridge);
   for (const f of AMB.things) {
     if (f.kind !== "fly") continue;
     const x = f.x + Math.sin(t * f.sx + f.phase) * f.ax;
     const y = f.y + Math.sin(t * f.sy * 1.3 + f.phase * 2) * f.ay;
     const on = Math.max(0, Math.sin(t * 0.9 + f.phase * 3));
     glow(g, x, y, 14 * dpr, "220, 255, 140", 0.15 + on * 0.6);
+  }
+}
+
+// Night's odd shooting star: a streak across the sky, gone in a second.
+function shootingStar(g, w, h, t, dpr) {
+  const m = moment("star", t, STAR);
+  if (!m) return;
+  const dir = part(m.seed, 1) < 0.5 ? 1 : -1;
+  const x0 = w * (0.15 + part(m.seed, 2) * 0.7), y0 = h * (0.05 + part(m.seed, 3) * 0.25);
+  const angle = 0.3 + part(m.seed, 4) * 0.35;
+  const travel = Math.min(w, h) * 0.45;
+  const gone = 1 - (1 - m.p) ** 2;
+  const hx = x0 + dir * Math.cos(angle) * travel * gone, hy = y0 + Math.sin(angle) * travel * gone;
+  const tail = travel * 0.3 * Math.min(1, m.p * 4);
+  const tx = hx - dir * Math.cos(angle) * tail, ty = hy - Math.sin(angle) * tail;
+  const bright = fade(m.p, 0.25);
+  const streak = g.createLinearGradient(tx, ty, hx, hy);
+  streak.addColorStop(0, "rgba(255, 255, 240, 0)");
+  streak.addColorStop(1, `rgba(255, 255, 240, ${0.9 * bright})`);
+  g.strokeStyle = streak;
+  g.lineWidth = 1.6 * dpr;
+  g.lineCap = "round";
+  g.beginPath();
+  g.moveTo(tx, ty);
+  g.lineTo(hx, hy);
+  g.stroke();
+  glow(g, hx, hy, 5 * dpr, "255, 255, 240", 0.8 * bright);
+}
+
+// Night's Easter egg: an owl's eyes open in one of the pines, blink
+// twice, and close.
+function owl(g, w, h, t, dpr, ridge) {
+  const m = eggOf(t, 8);
+  if (!m) return;
+  const i = 4 + Math.floor(part(m.seed, 1) * 26);
+  const x = (i + steady(i) * 0.9) / 34 * w;
+  const th = h * (0.08 + steady(i + 40) * 0.12);
+  const y = ridge(x) + 4 - th * 0.45;
+  const blink = (m.p > 0.42 && m.p < 0.46) || (m.p > 0.6 && m.p < 0.64);
+  const open = blink ? 0.15 : fade(m.p, 0.1);
+  const r = Math.max(2.5 * dpr, th * 0.035);
+  for (const side of [-1, 1]) {
+    glow(g, x + side * r * 1.6, y, r * 4, "255, 205, 90", 0.3 * open);
+    g.fillStyle = `rgba(255, 220, 120, ${open})`;
+    g.beginPath();
+    g.ellipse(x + side * r * 1.6, y, r, r * Math.max(0.15, open), 0, 0, Math.PI * 2);
+    g.fill();
   }
 }
 
@@ -895,6 +1156,7 @@ function drawFire(g, w, h, t, dpr) {
     g.fill();
     g.restore();
   }
+  marshmallow(g, w, h, t, cx, base, s);
   // Embers drifting up.
   if (!AMB.things.length) {
     for (let i = 0; i < 40; i++) AMB.things.push({ life: 1 });
@@ -914,3 +1176,25 @@ function drawFire(g, w, h, t, dpr) {
   }
 }
 
+
+// The fire's Easter egg: a marshmallow on a stick comes in from the side,
+// toasts to golden brown over the flames, and is taken away.
+function marshmallow(g, w, h, t, cx, base, s) {
+  const m = eggOf(t, 18);
+  if (!m) return;
+  const tx = cx + s * 0.05 + (1 - fade(m.p, 0.15)) * (w - cx + s * 0.1), ty = base - s * 0.28;
+  const toast = Math.max(0, Math.min(1, (m.p - 0.15) / 0.65));
+  g.strokeStyle = "#5b3d24";
+  g.lineWidth = Math.max(2, s * 0.008);
+  g.lineCap = "round";
+  g.beginPath();
+  g.moveTo(tx, ty);
+  g.lineTo(tx + s * 0.8, ty + s * 0.3);
+  g.stroke();
+  const mix = (a, b) => Math.round(a + (b - a) * toast);
+  g.fillStyle = `rgb(${mix(246, 190)}, ${mix(240, 120)}, ${mix(228, 55)})`;
+  g.beginPath();
+  if (g.roundRect) g.roundRect(tx - s * 0.025, ty - s * 0.03, s * 0.05, s * 0.06, s * 0.012);
+  else g.rect(tx - s * 0.025, ty - s * 0.03, s * 0.05, s * 0.06);
+  g.fill();
+}

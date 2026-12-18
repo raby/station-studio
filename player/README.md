@@ -391,7 +391,9 @@ Radio picks which of your stations are on it, in their order.
 **Ambient** in the sidebar fills the screen with a calm scene and its
 own sound, made as it plays: a fish tank, waves on a shore, or birds at
 dawn. It plays alone or under the music, with its own volume, and the
-sleep timer fades it out too.
+sleep timer fades it out too. Watch the night sky for the odd shooting
+star, and stay a while with any scene: now and then something small
+happens in it.
 
 **Schedule** on the Radio page switches station at set times, once or
 every week: the news at 17:00, then back to your station at 17:10. A
