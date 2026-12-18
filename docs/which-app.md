@@ -10,6 +10,7 @@ making a radio station.
 | Make my station's playlists, week by week, from my music | **Station Studio** |
 | Put my station on air, on a SHOUTcast or Icecast server, with what's on now and next | **Station Server** (with Station Studio making its weeks) |
 | Hear my station's weeks on my own computer before they go out | **Station Player** (with Station Studio) |
+| Have people find and hear my station in Station Player | Nothing more to install (Station Server adds what's on): see [Get your station into Station Player](player/your-station.md) |
 
 ## The three apps
 

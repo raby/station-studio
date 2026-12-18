@@ -355,6 +355,10 @@ Radio Browser at once, or **Edit** a station and choose **Find logo** or **Choos
 256 KB). Logos are kept in the `logos` folder beside the settings file,
 so they show without asking the station's website each time.
 
+**Run a station yourself?**
+[Get your station into Station Player](https://raby.github.io/station-studio/player/your-station/)
+says how listeners can add it, find it in Discover, and see what's on.
+
 **Help** in the sidebar is a short guide to everything above, for
 anyone new to Station Player.
 

@@ -36,7 +36,11 @@ const HELP = [
     ["To add a station by its web address, paste its stream link under ", ["Add a station by its link"], ". ", ["Test"], " checks it plays first."],
     ["The pencil on a station renames it, changes its link, gives it a logo, moves it up or down, or removes it."],
     "Recently played lists the last few stations you listened to, so one you tried is easy to find again.",
-  ], { label: "Go to Stations", view: { type: "radio" } }],
+    ["Run a station yourself? ", ["Get your station in"], " on the docs site says how listeners can add it, find it in Discover, and see what's on."],
+  ], [
+    { label: "Go to Stations", view: { type: "radio" } },
+    { label: "Get your station in", href: "https://raby.github.io/station-studio/player/your-station/" },
+  ]],
   ["tuner", "The tuner", [
     "The dial at the top of the Stations page is an old radio's tuner, with your stations along it, each with its logo and a short line to its spot on the dial. With lots of stations only the logos show; point at one to see its name. Click a station, or drag the needle along the dial and let go near a station; you'll hear static on the way.",
     "The stations are numbered 1, 2, 3… along the dial, like a car radio's presets: press a number to tune to that station (0 is the tenth). With lots of stations only 1, 5, 10… show, and the one you're tuned to.",
