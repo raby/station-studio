@@ -7,9 +7,9 @@ const HELP = [
     "Station Player plays your music, the playlists Station Studio makes and internet radio, all in one window.",
     ["Add music in the sidebar shows the music it found on your computer. Click ", ["Add"], " beside a folder, or choose one yourself with ", ["Add a music folder"], "."],
     "Each music folder appears under Folders in the sidebar as a playlist of its own. Station Studio's weekly playlists appear by themselves once Station Studio has exported them.",
-    "Station Player opens on the Radio page (Settings › App › Open on can make it Home instead). Home has what's on now from Rebirth (it changes with the time of day), the stations you played lately, your stations, and your music. Click a tile to play it.",
+    "Station Player opens on the Radio page (Settings › General › Open on can make it Home instead). Home has what's on now from Rebirth (it changes with the time of day), the stations you played lately, your stations, and your music. Click a tile to play it.",
     "Close the window and open it again and the same track is ready, paused at the same point.",
-    ["To open it like any other app, turn on the shortcut in ", ["Settings › App"], ". Turn on ", ["Start Station Player in the background when I log in"], " too and it opens instantly, and alarms work."],
+    ["To open it like any other app, turn on the shortcut in ", ["Settings › General"], ". Turn on ", ["Start Station Player in the background when I log in"], " too and it opens instantly, and alarms work."],
     ["The Mac app works like Music: closing its window keeps the music playing, clicking Station Player in the Dock brings the window back, and ", ["Quit"], " (⌘Q) stops it. Right-click its Dock icon for ", ["Play / Pause"], " and ", ["Next"], "."],
   ], { label: "Add music", view: { type: "welcome" } }],
   ["music", "Playing music", [
@@ -20,7 +20,7 @@ const HELP = [
     ["Settings › Playback has ", ["Crossfade"], " (one track fades into the next) and ", ["Volume levelling"], " (every track at about the same loudness)."],
     "The sleep timer beside the volume stops the music after a while, fading out gently.",
     ["The ", ["Pop out the player"], " button at the right of the player bar takes the bar out into a small window of its own that stays on top of your other windows. Move it anywhere and make it bigger or smaller; ", ["Put the player back"], " (or closing it) brings it home. In the Mac app it's also View › Mini Player (⇧⌘M). It needs the Mac app, Chrome or Edge."],
-    ["Installed as an app (", ["Install Station Player as an app"], " in Settings › App), right-click its icon in the Dock or taskbar for ", ["Play / Pause"], " and ", ["Next"], "."],
+    ["Installed as an app (", ["Install Station Player as an app"], " in Settings › General), right-click its icon in the Dock or taskbar for ", ["Play / Pause"], " and ", ["Next"], "."],
   ]],
   ["playlists", "Your own playlists", [
     ["Make one with + next to My playlists in the sidebar, then use ", ["Add to playlist…"], " from a track's ⋯ menu."],
@@ -83,7 +83,7 @@ const HELP = [
     "Clock & alarms in the sidebar shows a big clock and your alarms. Wake up to any playlist or station, on the days you choose.",
     ["Set ", ["Repeat"], " to ", ["Once"], " for an alarm that goes off on one date only. It turns itself off afterwards."],
     ["When an alarm goes off, press ", ["Snooze 9 min"], " for nine more minutes or ", ["Stop"], ". Night mode shows a dim clock for the bedside."],
-    "Station Player has to be running and the computer awake at alarm time, so turn on the start-at-login switch in Settings › App.",
+    "Station Player has to be running and the computer awake at alarm time, so turn on the start-at-login switch in Settings › General.",
   ], { label: "Go to Clock & alarms", view: { type: "clock" } }],
   ["remote", "Phone remote", [
     ["Turn on ", ["Phone remote"], " in Settings and scan the code with your phone's camera. Your phone becomes a remote control for the player: play, pause, skip, volume, your playlists and stations."],
@@ -93,7 +93,7 @@ const HELP = [
     ["Station Player notes every track it plays. ", ["Download play log"], " in Settings saves the plays between two dates as a spreadsheet, ready for a PRS for Music or PPL return. Radio isn't included, nor tracks skipped within 30 seconds."],
   ]],
   ["studio", "Studio tools", [
-    ["For people who make a radio station, ", ["Settings › App"], " has ", ["Show the studio tools"], ": playlists exported from station-studio or iTunes, recording radio, the Recordings page and the play log. With them off, Station Player is a simple radio and music player; turning them off keeps your recordings and playlists."],
+    ["For people who make a radio station, ", ["Settings › General"], " has ", ["Show the studio tools"], ": playlists exported from station-studio or iTunes, recording radio, the Recordings page and the play log. With them off, Station Player is a simple radio and music player; turning them off keeps your recordings and playlists."],
     "A new install starts with them on only when station-studio is on the same computer.",
   ]],
   ["apps", "The other Station apps", [
@@ -118,13 +118,13 @@ const HELP = [
   ["install", "Installing it on another computer", [
     ["On a Mac: download ", ["Station Player for Mac"], " from the download page, open it and drag Station Player into Applications (opened from the download instead, it offers to move itself there). The first time you open it, macOS says it can't check it for malicious software, because it comes from a person rather than the App Store: open ", ["System Settings › Privacy & Security"], ", scroll down and press ", ["Open Anyway"], ". You only do this once."],
     ["On Windows: download ", ["Station Player for Windows"], " and run it. If Windows says it protected your PC, press ", ["More info"], " then ", ["Run anyway"], ". It installs for you alone, with no administrator password, and puts Station Player in the Start menu."],
-    "To remove it: on a Mac, turn off start-at-login in Settings › App, then drag Station Player from Applications to the Bin. On Windows, use Settings › Apps like any other program.",
+    "To remove it: on a Mac, turn off start-at-login in Settings › General, then drag Station Player from Applications to the Bin. On Windows, use Settings › Apps like any other program.",
   ], { label: "Open the download page", href: "https://github.com/raby/station-studio/releases?q=player&expanded=true" }],
   ["trouble", "When something isn't right", [
     ["Tracks greyed out: their music files have moved. In ", ["Settings › Music"], ", press ", ["Find them…"], " and choose the folder the music is in now."],
     ["A station won't play: edit it and press ", ["Test"], ". Stations change their links from time to time; Find stations usually has the new one."],
     "The window says it can't reach the player: Station Player was quit. Open it again from its icon.",
-    ["Updates: when a new version is out, the sidebar says so. Press ", ["Update now"], " and Station Player downloads it, installs it and restarts, keeping your stations and settings. Settings › App has ", ["Check for updates"], " too."],
+    ["Updates: when a new version is out, the sidebar says so. Press ", ["Update now"], " and Station Player downloads it, installs it and restarts, keeping your stations and settings. Settings › General has ", ["Check for updates"], " too."],
   ]],
 ];
 

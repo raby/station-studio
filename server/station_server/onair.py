@@ -1439,7 +1439,7 @@ class ServerApp:
                     "choose another port in Edit › Live shows")
         add("Start at login", "ok" if self.login.enabled() else "warn",
             "On" if self.login.enabled() else "Off: after a restart or power cut the station stays off air "
-            "until someone opens Station Server (Settings › Start-up)")
+            "until someone opens Station Server (Settings › General)")
         alerts_to = [w for w, on in (("phone", self.config.alerts.ntfy), ("email", self.config.alerts.email_to)) if on]
         add("Alerts", "ok" if alerts_to else "warn",
             f"To your {' and '.join(alerts_to)}" if alerts_to else "Off: nobody is told if it goes off air (Settings › Alerts)")

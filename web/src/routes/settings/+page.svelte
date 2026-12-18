@@ -1,13 +1,12 @@
 <script lang="ts">
   /**
-   * Settings › App, as Station Player has it: this version, Check for
+   * Settings › General, first, as Station Player and Station Server have
+   * it: Appearance (light or dark, or match the computer, kept with the app
+   * however it was started: $lib/appearance), then this version, Check for
    * updates, Start at login, the window of its own, new-version notices,
    * and Install as an app. The app's own routes (station_studio/desktop.py)
    * exist only when Station Studio was opened as an app; under `serve` or
    * Docker the page says so and offers what still applies.
-   *
-   * Settings › Appearance: light or dark, or match the computer, kept
-   * with the app however it was started ($lib/appearance).
    *
    * Settings › Exports: where Export to disk writes (and Station Player and
    * Station Server look), with Show in Finder in the app.
@@ -137,10 +136,11 @@
     <h1>Settings</h1>
   </header>
 
-  <section class="card" aria-labelledby="appearance-heading" data-testid="settings-appearance">
-    <h2 id="appearance-heading">Appearance</h2>
-    <label class="appearance">
-      <span>Light or dark</span>
+  <section class="card" aria-labelledby="general-heading">
+    <h2 id="general-heading">General</h2>
+
+    <label class="appearance" data-testid="settings-appearance">
+      <span>Appearance</span>
       <select
         bind:value={appearance}
         on:change={() => changeAppearance(appearance)}
@@ -154,10 +154,6 @@
     {#if appearanceError}
       <p class="error" role="alert">{appearanceError}</p>
     {/if}
-  </section>
-
-  <section class="card" aria-labelledby="app-heading">
-    <h2 id="app-heading">App</h2>
 
     {#if loading}
       <p>Loading…</p>
@@ -321,6 +317,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
+    margin-bottom: 14px;
   }
   main {
     max-width: 780px;

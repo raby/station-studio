@@ -396,7 +396,7 @@ def test_the_wheel_and_the_app_carry_the_changelog():
     compile(spec, "station-server.spec", "exec")  # PyInstaller runs it: it must at least be Python
 
 
-# ---- Settings › App › Appearance -------------------------------------------
+# ---- Settings › General › Appearance -------------------------------------------
 
 def test_appearance_is_kept_and_checked(api, tmp_path):
     status, body = api("/api/state")

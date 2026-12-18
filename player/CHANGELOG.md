@@ -7,6 +7,12 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Changed
+
+- Settings opens on General (it was App, the last tab), with this version
+  and updates, Start at login, Appearance and the studio tools; Backup is
+  now last. The Mac app's Settings… and Check for Updates… open it too.
+
 ## [0.32.0] - 2026-12-13
 
 Discover in sections, with news, music and sport stations to play straight away, a tidier Home, and dark by default.

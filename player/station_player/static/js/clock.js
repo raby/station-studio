@@ -244,7 +244,7 @@ function clockView() {
           onclick: () => { C.editing = "new"; renderView(); refocus("#alarm-time"); },
         }, ...iconLabel("plus", "Add alarm"))),
       el("p", { class: "help" },
-        "Alarms fade in over a minute. Station Player has to be running at the time (turn on Start at login under Settings › App) ",
+        "Alarms fade in over a minute. Station Player has to be running at the time (turn on Start at login under Settings › General) ",
         "and the computer awake: it can't wake a sleeping computer."),
       adding ? el("div", { class: "alarm-card new" }, alarmEditor(blank, true)) : null,
       alarms.length ? el("ul", { class: "alarm-list" }, [...alarms].sort((x, y) => x.time.localeCompare(y.time)).map(alarmCard))

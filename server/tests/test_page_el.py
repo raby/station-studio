@@ -1,5 +1,5 @@
 """The page's el(): what it's given goes in as elements, however deeply the
-lists of them nest. Settings › App's "Its own icon in the Dock or
+lists of them nest. Settings › General's "Its own icon in the Dock or
 taskbar" is a list inside the tab's list, and el() flattened one level
 only, so a browser tab showed "[object HTMLHeadingElement],…" there."""
 from __future__ import annotations

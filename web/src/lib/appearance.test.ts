@@ -14,7 +14,7 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-describe('Settings › Appearance (theme.js and $lib/appearance)', () => {
+describe('Settings › General › Appearance (theme.js and $lib/appearance)', () => {
   beforeEach(() => {
     localStorage.clear();
     delete document.documentElement.dataset.theme;

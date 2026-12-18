@@ -8,6 +8,13 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Changed
+
+- Settings opens on General (it was App, the last tab), which now also
+  holds Start at login and Updates, once tabs of their own: seven tabs
+  where there were nine, in the order a station's set up in, with Backup
+  last. The Mac app's Check for Updates… opens General at Updates.
+
 ## [0.31.0] - 2026-12-13
 
 Dark by default.

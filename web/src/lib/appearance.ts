@@ -1,5 +1,5 @@
 /**
- * Settings › Appearance: light or dark, or match the computer.
+ * Settings › General › Appearance: light or dark, or match the computer.
  *
  * static/theme.js (loaded in app.html's <head>) colours the page before
  * it's drawn, from this browser's copy of the setting; this keeps it in

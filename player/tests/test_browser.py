@@ -567,7 +567,7 @@ def test_update_from_settings(page, player, monkeypatch):
 
     run.code = 1
     app.updater = Updater(lambda: None, kind="pip", run=run, launch=launch)
-    open_settings(page, "app")
+    open_settings(page, "general")
     box = page.locator("#update-settings")
     sync_api.expect(box).to_contain_text(f"You have Station Player {server_mod.__version__}")
     box.get_by_role("button", name="Check for updates").click()
@@ -718,8 +718,8 @@ def test_home_and_discover(page, player):
     other.goto(player[1])
     other.wait_for_function("() => S.view.type === 'radio'")
     other.close()
-    # Or on Home, if Settings › App says so.
-    open_settings(page, "app")
+    # Or on Home, if Settings › General says so.
+    open_settings(page, "general")
     page.get_by_label("Open on").select_option("home")
     other = page.context.new_page()
     other.goto(player[1])
@@ -1017,13 +1017,13 @@ def test_own_window_setting(page, player):
     app.window_browser = None  # the page loaded with whatever this machine has
     page.reload()
     page.wait_for_selector("#view")
-    open_settings(page, "app")
+    open_settings(page, "general")
     assert page.locator("input[data-key=window]").count() == 0
     assert "Microsoft Edge" in page.locator("#view").inner_text()
     app.window_browser = "Google Chrome"
     page.reload()
     page.wait_for_selector("#view")
-    open_settings(page, "app")
+    open_settings(page, "general")
     box = page.locator("input[data-key=window]")
     assert box.is_checked()
     box.uncheck()
@@ -1070,7 +1070,7 @@ def test_a_window_opened_for_a_file_plays_it(browser, player):
 
 
 def test_install_as_an_app(page):
-    open_settings(page, "app")
+    open_settings(page, "general")
     assert page.locator("#btn-install").count() == 0
     page.evaluate("""() => {
       const e = new Event("beforeinstallprompt", { cancelable: true });
@@ -1252,6 +1252,23 @@ def test_welcome_screen_adds_music(browser, tmp_path):
         ctx.close()
         server.shutdown()
         server.server_close()
+
+
+def test_settings_open_on_general_first_and_backup_last(page, player):
+    page.locator(".nav-item[data-view=settings]").click()
+    tabs = page.locator("#main .tabs [role=tab]")
+    assert tabs.all_inner_texts() == ["General", "Music", "Playback", "Radio", "Alarm & sleep",
+                                      "Phone remote", "In the car", "Play log", "Backup"]
+    sync_api.expect(page.locator("#tab-general")).to_have_attribute("aria-selected", "true")
+    sync_api.expect(page.locator("#settings-page h2").first).to_have_text("General")
+    sync_api.expect(page.locator("#btn-check-update")).to_be_visible()
+    # A window left on the tab's old name ("app") opens on General too,
+    # as does the Mac app's Settings… and Check for Updates….
+    page.evaluate("show({ type: 'settings', tab: 'app' })")
+    sync_api.expect(page.locator("#tab-general")).to_have_attribute("aria-selected", "true")
+    open_settings(page, "music")
+    page.evaluate("window.stationApp.show('settings')")
+    sync_api.expect(page.locator("#tab-general")).to_have_attribute("aria-selected", "true")
 
 
 def test_music_settings_page(page, player):
@@ -2110,7 +2127,7 @@ def test_downloaded_app_shows_how_to_update_it(page, player):
     note.wait_for(state="visible")
     sync_api.expect(note.get_by_role("button", name="Update now")).to_be_visible()
     # The installer made its shortcuts, so Settings doesn't offer to.
-    open_settings(page, "app")
+    open_settings(page, "general")
     sync_api.expect(page.locator("#update-settings")).to_contain_text("checks it's the genuine file")
     sync_api.expect(page.locator("#view")).to_contain_text("Start Station Player in the background")
     sync_api.expect(page.get_by_text("Add Station Player to")).to_have_count(0)
@@ -2375,8 +2392,8 @@ def test_plain_player_hides_the_studio_tools(page, player):
     page.locator(".nav-item[data-view=help]").click()
     sync_api.expect(page.locator("#help-record")).to_have_count(0)
     sync_api.expect(page.locator("#help-studio")).to_be_visible()
-    # Turned on in Settings › App, everything is back.
-    open_settings(page, "app")
+    # Turned on in Settings › General, everything is back.
+    open_settings(page, "general")
     page.get_by_label("Show the studio tools").check()
     sync_api.expect(page.locator(".nav-item[data-view=recordings]")).to_be_visible()
     sync_api.expect(page.locator(".studio-badge")).to_have_text("Studio")
@@ -2414,7 +2431,7 @@ def test_settings_are_kept_in_the_players_settings_file(page, player):
     for _ in range(3):
         page.keyboard.press("ArrowRight")
     page.get_by_label("Even out the volume between tracks").check()
-    open_settings(page, "app")
+    open_settings(page, "general")
     page.locator("#start-page").select_option("home")
     page.locator("#btn-shuffle").click()
     page.locator("#btn-repeat").click()
@@ -2664,14 +2681,14 @@ def test_a_failed_move_at_start_keeps_this_browsers_newer_value(browser, player)
 
 def test_catching_up_shows_a_new_start_page(page, player):
     app = player[0]
-    open_settings(page, "app")
+    open_settings(page, "general")
     assert page.locator("#start-page").input_value() == "radio"
     app.set_prefs({"start_page": "home"})
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     page.wait_for_function("() => document.querySelector('#start-page').value === 'home'")
 
 
-# ---- Settings › App › Appearance ------------------------------------------
+# ---- Settings › General › Appearance ------------------------------------------
 
 def test_appearance_is_dark_by_default_and_can_match_the_computer(page):
     theme = "() => document.documentElement.dataset.theme === '%s'"
@@ -2680,7 +2697,7 @@ def test_appearance_is_dark_by_default_and_can_match_the_computer(page):
     page.wait_for_timeout(200)  # (the computer's change would come as an event)
     assert page.evaluate("document.documentElement.dataset.theme") == "dark"  # nothing chosen: dark
     assert page.evaluate(bg) == "#0e1013"
-    open_settings(page, "app")
+    open_settings(page, "general")
     page.get_by_label("Appearance").select_option("system")
     page.wait_for_function(theme % "light")  # now it follows the computer
     assert page.evaluate(bg) == "#f6f5f2"
@@ -2691,7 +2708,7 @@ def test_appearance_is_dark_by_default_and_can_match_the_computer(page):
 def test_choosing_light_or_dark_overrides_the_computer_and_is_kept(page, player, browser):
     app, url, _ = player
     page.emulate_media(color_scheme="dark")
-    open_settings(page, "app")
+    open_settings(page, "general")
     page.get_by_label("Appearance").select_option("light")
     assert page.evaluate("document.documentElement.dataset.theme") == "light"
     assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()") == "#f6f5f2"
@@ -2751,7 +2768,7 @@ def test_the_mac_apps_window_is_told_the_appearance(browser, player):
         pg.goto(url)
         pg.wait_for_function("() => typeof S !== 'undefined' && S.lib && launch.ready")
         assert pg.evaluate("told.filter((m) => m.startsWith('appearance:'))")[0] == "appearance:dark"  # the default
-        open_settings(pg, "app")
+        open_settings(pg, "general")
         pg.get_by_label("Appearance").select_option("system")
         assert pg.evaluate("told.filter((m) => m.startsWith('appearance:')).at(-1)") == "appearance:system"
     finally:
@@ -2778,7 +2795,7 @@ def test_run_from_its_disk_image_the_mac_app_moves_before_it_updates(browser, pl
         sync_api.expect(note.get_by_role("button", name="Update now")).to_have_count(0)
         note.get_by_role("button", name="Move to Applications").click()
         assert pg.evaluate("told.filter((m) => m === 'move').length") == 1
-        open_settings(pg, "app")
+        open_settings(pg, "general")
         sync_api.expect(pg.locator("#move-first")).to_contain_text(
             "Station Player is open from its disk image or Downloads, where Update now and start at login can't work.")
         sync_api.expect(pg.locator("#btn-update")).to_have_count(0)

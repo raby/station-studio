@@ -74,7 +74,9 @@ function alarmPage() {
         "Music fades out over the last 20 seconds and stops. You can set it from the phone remote too.")));
 }
 
+// General first and Backup last, as in Station Server and Station Studio.
 const SETTINGS_TABS = [
+  ["general", "General", "app", () => generalSection()],
   ["music", "Music", "music", musicPage],
   ["playback", "Playback", "headphones", () => playbackSection()],
   ["radio", "Radio", "radio", () => tunerSettings()],
@@ -83,7 +85,6 @@ const SETTINGS_TABS = [
   ["car", "In the car", "car", () => carSection()],
   ["log", "Play log", "log", () => playLogSection()],
   ["backup", "Backup", "download", () => backupSection()],
-  ["app", "App", "app", () => appSection()],
 ];
 
 // ---------- Settings › Backup (backup.py) ---------------------------------
@@ -236,7 +237,9 @@ function openSettingsTab(id) {
 
 function settingsView() {
   const shown = SETTINGS_TABS.filter((t) => studio() || t[0] !== "log");
-  const page = shown.find((t) => t[0] === S.view.tab) || shown[0];
+  // "app": General's name before (a window left on it, kept in "view").
+  const asked = S.view.tab === "app" ? "general" : S.view.tab;
+  const page = shown.find((t) => t[0] === asked) || shown[0];
   const ids = shown.map((t) => t[0]);
   const tabs = el("div", {
     class: "tabs", role: "tablist", "aria-label": "Settings pages",
@@ -286,7 +289,7 @@ function withMoveFirst(label) {
 }
 
 // Shortcuts and start-at-login, worded for the computer it runs on.
-function appSection() {
+function generalSection() {
   const d = S.lib.desktop;
   const where = d && {
     windows: "Add Station Player to the Start menu and the desktop",
@@ -335,7 +338,7 @@ function appSection() {
     }, "Install Station Player as an app"),
     el("span", { class: "help" }, " so it has its own icon in the Dock (or taskbar) and in Alt-Tab.")) : null;
   return el("section", {},
-    el("h2", {}, "App"),
+    el("h2", {}, "General"),
     install,
     d && d.supported && !d.bundled ? el("p", { class: "help" },
       "Open Station Player like any other app, without a terminal. Turn these off before uninstalling.") : null,
@@ -384,7 +387,7 @@ const APPEARANCES = [["system", "Match the computer"], ["light", "Light"], ["dar
 // Where a new window opens: the Radio page, or Home.
 const startPage = () => PREFS.start_page.read(S.lib?.config?.prefs?.start_page ?? store("start-page"));
 
-// Settings › App: this version, Check for updates, and Update to the new one.
+// Settings › General: this version, Check for updates, and Update to the new one.
 function updateSettings() {
   const latest = S.lib.update;
   const u = S.lib.updating;
@@ -690,7 +693,7 @@ async function catchUpPrefs() {
   for (const k of Object.keys(unsavedPrefs)) delete prefs[k];
   const before = S.lib.config.prefs || {};
   S.lib.config.prefs = { ...prefs, ...unsavedPrefs };
-  // The start page has no state of its own to change: Settings › App
+  // The start page has no state of its own to change: Settings › General
   // shows it from the prefs.
   const changed = applyPrefs(prefs) || ("start_page" in prefs && prefs.start_page !== before.start_page);
   // A page showing them now shows the new ones: not mid-edit of an

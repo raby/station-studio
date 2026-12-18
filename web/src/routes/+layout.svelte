@@ -50,7 +50,7 @@
 
   // Its own Dock / taskbar icon, once installed as an app.
   onMount(() => startInstallSupport());
-  // Light or dark, as Settings › Appearance says (theme.js has already
+  // Light or dark, as Settings › General › Appearance says (theme.js has already
   // used this browser's copy); again when the window comes back into
   // view, as another window may have changed it.
   onMount(() => {

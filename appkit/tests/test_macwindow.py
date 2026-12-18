@@ -269,7 +269,7 @@ def test_a_menu_whose_page_took_too_long_to_come_back_is_dropped(mac, monkeypatc
 
 
 def test_the_page_sets_the_windows_appearance(mac):
-    """Settings › Appearance: theme.js tells the window, so its title bar
+    """Settings › General › Appearance: theme.js tells the window, so its title bar
     matches the page; match the computer hands it back to the Mac's."""
     win = window(mac)
     win.window = mac.AppKit.NSWindow.alloc().init()
