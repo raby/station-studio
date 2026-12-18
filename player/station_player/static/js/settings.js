@@ -351,13 +351,13 @@ function generalSection() {
           S.lib.config.own_window !== false, windowChange) : null,
       checkbox("updates", "Tell me when a new version is out (asks GitHub once a day)",
         S.lib.config.check_updates !== false, updatesChange)),
-    el("div", { class: "form-row" },
+    el("div", { class: "form-row choice" },
       el("label", { for: "start-page" }, "Open on"),
       el("select", {
         id: "start-page",
         onchange: (e) => { savePref("start_page", e.target.value); toast(`Station Player will open on ${e.target.selectedOptions[0].textContent}`); },
       }, ...[["radio", "the Radio page"], ["home", "Home"]].map(([v, label]) => el("option", { value: v, selected: startPage() === v }, label)))),
-    el("div", { class: "form-row" },
+    el("div", { class: "form-row choice" },
       el("label", { for: "appearance" }, "Appearance"),
       el("select", {
         id: "appearance",

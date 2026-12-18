@@ -345,6 +345,10 @@
     border-radius: var(--radius);
     padding: 18px 20px;
   }
+  /* As the cards after them (StationServerSettings and the rest) are. */
+  .card + .card {
+    margin-top: 18px;
+  }
   h2 {
     font-size: 18px;
     margin: 0 0 14px;
