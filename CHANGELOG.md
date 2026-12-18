@@ -6,6 +6,10 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-18
+
+Settings starts with General, as in Station Player and Station Server.
+
 ### Changed
 
 - Settings starts with General, which holds Appearance as well as this
