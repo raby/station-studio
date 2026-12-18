@@ -486,7 +486,7 @@ const part = (seed, k) => steady(seed * 977 + k * 13.1);
 // 0 at either end of a moment, rising to 1 over `edge` of it.
 const fade = (p, edge = 0.15) => Math.max(0, Math.min(1, p / edge, (1 - p) / edge));
 
-function drawSea(g, w, h, t) {
+function drawSea(g, w, h, t, dpr) {
   const sky = g.createLinearGradient(0, 0, 0, h * 0.55);
   sky.addColorStop(0, "#1d2a52");
   sky.addColorStop(0.6, "#c4607a");
@@ -498,17 +498,21 @@ function drawSea(g, w, h, t) {
   g.arc(w * 0.68, h * 0.5, Math.min(w, h) * 0.07, 0, Math.PI * 2);
   g.fill();
   const bands = [["#2a3f74", 0.5, 0.004, 0.25], ["#24366a", 0.58, 0.006, 0.4], ["#1c2c5c", 0.68, 0.008, 0.6], ["#16234d", 0.8, 0.011, 0.9]];
-  for (const [i, [color, top, amp, speed]] of bands.entries()) {
-    if (i === 2) dolphin(g, w, h, t);
-    g.fillStyle = color;
+  // Each band's surface at x, now.
+  const surface = (x, [, top, amp, speed]) =>
+    h * top + Math.sin(x / w * 9 + t * speed) * h * amp * 4 + Math.sin(x / w * 23 - t * speed * 1.7) * h * amp;
+  // The dolphin leaps from the third band: behind it until it breaks its
+  // surface, and its splash on it.
+  const leap = dolphinLeap(w, h, t, (x) => surface(x, bands[2]));
+  for (const [i, band] of bands.entries()) {
+    if (i === 2 && leap) dolphin(g, leap);
+    g.fillStyle = band[0];
     g.beginPath();
     g.moveTo(0, h);
-    for (let x = 0; x <= w; x += 8) {
-      const y = h * top + Math.sin(x / w * 9 + t * speed) * h * amp * 4 + Math.sin(x / w * 23 - t * speed * 1.7) * h * amp;
-      g.lineTo(x, y);
-    }
+    for (let x = 0; x <= w; x += 8) g.lineTo(x, surface(x, band));
     g.lineTo(w, h);
     g.fill();
+    if (i === 2 && leap) splash(g, leap, dpr);
   }
   // The sun's glitter on the water.
   g.fillStyle = "rgba(255, 220, 160, .3)";
@@ -520,24 +524,40 @@ function drawSea(g, w, h, t) {
   }
 }
 
-// Waves' Easter egg: a dolphin leaps from the sea and back in.
-function dolphin(g, w, h, t) {
+// Waves' Easter egg: a dolphin leaps from the sea and back in, in a long
+// low arc (about 45 degrees as it leaves the water) somewhere across the
+// middle half of the sea. Where it goes in and comes out are measured on
+// the wave's surface there and then, and it starts and ends deep enough
+// to be out of sight.
+function dolphinLeap(w, h, t, sea) {
   const m = eggOf(t, 2.6);
-  if (!m) return;
+  if (!m) return null;
   const dir = part(m.seed, 1) < 0.5 ? 1 : -1;
   const span = Math.min(w, h) * 0.26;
-  // A long low arc, about 45 degrees as it leaves the water, its middle
-  // somewhere across the middle half of the sea.
-  const across = span * 1.6, rise = span * 0.5;
-  const x0 = w * (0.25 + part(m.seed, 2) * 0.5) - dir * across / 2, sea = h * 0.67;
-  const x = x0 + dir * across * m.p, y = sea - Math.sin(Math.PI * m.p) * rise;
-  const len = span * 0.4;
+  const across = span * 2, rise = span * 0.5, len = span * 0.4, depth = len * 0.75;
+  const x0 = w * (0.25 + part(m.seed, 2) * 0.5) - dir * across / 2, x1 = x0 + dir * across;
+  return { p: m.p, dir, span, across, rise, len, depth, x0, sea, sea0: sea(x0), sea1: sea(x1) };
+}
+
+// Where the dolphin is at p, and its tilt (for it facing right).
+function dolphinAt({ dir, across, rise, depth, x0, sea0, sea1 }, p) {
+  const up = rise + depth;
+  return {
+    x: x0 + dir * across * p,
+    y: sea0 + (sea1 - sea0) * p + depth - Math.sin(Math.PI * p) * up,
+    tilt: Math.atan2(sea1 - sea0 - Math.cos(Math.PI * p) * Math.PI * up, across),
+  };
+}
+
+function dolphin(g, leap) {
+  const { dir, len } = leap;
+  const { x, y, tilt } = dolphinAt(leap, leap.p);
   g.save();
   g.translate(x, y);
   // Facing the way it goes, nose up as it leaves the water and down as it
   // goes back in (drawn facing right, then turned round if it goes left).
   g.scale(dir, 1);
-  g.rotate(Math.atan2(-Math.cos(Math.PI * m.p) * Math.PI * rise, across));
+  g.rotate(tilt);
   // Grey-blue, to show against the dark sea and the sunset alike.
   g.fillStyle = "#7d8bb5";
   g.beginPath();
@@ -553,15 +573,22 @@ function dolphin(g, w, h, t) {
   g.lineTo(-len * 0.58, len * 0.12);
   g.fill();
   g.restore();
-  // A splash where it leaves the water and where it goes back in.
-  g.fillStyle = "rgba(255, 240, 220, .7)";
-  for (const [at, from] of [[0, 0], [1, 0.85]]) {
-    const k = (m.p - from) / 0.15;
+}
+
+// Spray where the dolphin's nose breaks the water, and where it goes back
+// in, rising and falling back as it fades.
+function splash(g, leap, dpr) {
+  const d = 2.5 * dpr;
+  for (const from of [0.04, 0.87]) {
+    const k = (leap.p - from) / 0.13;
     if (k < 0 || k > 1) continue;
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI * (0.15 + i / 6 * 0.7);
-      const r = span * 0.12 * k;
-      g.fillRect(x0 + dir * across * at - Math.cos(a) * r, sea - Math.sin(a) * r * (1 - k) * 2, 3, 3);
+    const at = dolphinAt(leap, from);
+    const x = at.x + leap.dir * Math.cos(at.tilt) * leap.len * 0.6, sea = leap.sea(x);
+    g.fillStyle = `rgba(255, 240, 220, ${0.8 * (1 - k)})`;
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * (0.12 + i / 8 * 0.76);
+      const r = leap.span * 0.14 * k;
+      g.fillRect(x - Math.cos(a) * r - d / 2, sea - Math.sin(a) * r * (1 - k) * 2.2 - d / 2, d, d);
     }
   }
 }
@@ -846,6 +873,7 @@ function heartOnTheGlass(g, w, h, t, dpr) {
   const left = m.p < 0.6 ? 1 : 1 - (m.p - 0.6) / 0.4;
   const n = Math.round(80 * drawn);
   if (n < 2) return;
+  g.save();
   g.beginPath();
   for (let i = 0; i <= n; i++) {
     const u = i / 80 * Math.PI * 2;
@@ -861,6 +889,7 @@ function heartOnTheGlass(g, w, h, t, dpr) {
   g.strokeStyle = `rgba(255, 255, 255, ${0.16 * left})`;
   g.lineWidth = 2 * dpr;
   g.stroke();
+  g.restore();
 }
 
 // A stream through the woods.
@@ -1187,9 +1216,11 @@ function marshmallow(g, w, h, t, cx, base, s) {
   g.strokeStyle = "#5b3d24";
   g.lineWidth = Math.max(2, s * 0.008);
   g.lineCap = "round";
+  // Off the side of the window, however wide, from someone out of sight.
+  const ex = Math.max(w, tx) + s * 0.05;
   g.beginPath();
   g.moveTo(tx, ty);
-  g.lineTo(tx + s * 0.8, ty + s * 0.3);
+  g.lineTo(ex, ty + (ex - tx) * 0.375);
   g.stroke();
   const mix = (a, b) => Math.round(a + (b - a) * toast);
   g.fillStyle = `rgb(${mix(246, 190)}, ${mix(240, 120)}, ${mix(228, 55)})`;

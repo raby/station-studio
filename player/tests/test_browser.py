@@ -402,6 +402,27 @@ def test_ambient_shooting_stars_and_easter_eggs(page):
       return n;
     }""")
     assert star > 20
+    # The dolphin starts and ends out of sight, under the wave it leaps
+    # from (whichever way it goes), and the heart leaves the window's
+    # line style as it found it.
+    got = page.evaluate("""() => {
+      const cv = document.createElement("canvas");
+      cv.width = 900; cv.height = 600;
+      const g = cv.getContext("2d");
+      const t = 700, later = { at: 1e9, seed: 0.5 };
+      const frame = (egg) => { AMB.moments = { egg }; AMB.last = t; drawSea(g, 900, 600, t, 1);
+        return g.getImageData(0, 0, 900, 600).data; };
+      const differs = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 24) n++; return n; };
+      const plain = frame({ ...later });
+      const ends = [0.37, 0.81].flatMap((seed) => [0.001, 0.999].map((q) => differs(plain, frame({ at: t - 2.6 * q, seed }))));
+      AMB.things = [];
+      g.lineJoin = "miter";
+      AMB.moments = { egg: { at: t - 8, seed: 0.5 } };
+      AMB.last = t;
+      drawRain(g, 900, 600, t, 1);
+      return { ends, join: g.lineJoin };
+    }""")
+    assert got["ends"] == [0, 0, 0, 0] and got["join"] == "miter"
     # When: an egg not in a scene's first minute and a half (nor ever in
     # the still frame shown for reduced motion, which is always t = 0),
     # then 4 to 8 minutes after the last; a star every 15 to 45 seconds.
