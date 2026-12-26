@@ -87,7 +87,7 @@ def test_the_weeks_it_has_from_now_with_when_the_next_goes_on(tmp_path):
     folder = weeks_folder(tmp_path, [10, 11, 12, 13, 14])
     at = datetime(2026, 12, 28).astimezone()
     got = weeks_source(str(folder), tmp_path / "elsewhere", folder / "012.xml", (folder / "013.xml", at))
-    assert got == {"kind": "exports", "where": shown(folder), "earlier": 2, "weeks": [
+    assert got == {"kind": "exports", "where": shown(folder), "weeks": [
         {"week": 12, "now": True}, {"week": 13, "now": False, "at": at.isoformat(timespec="minutes")},
         {"week": 14, "now": False}]}
 
@@ -98,7 +98,7 @@ def test_a_week_playing_from_another_folder_isnt_this_folders(tmp_path):
     other = tmp_path / "before"
     at = datetime(2026, 12, 28).astimezone()
     got = weeks_source(str(folder), None, other / "012.xml", (other / "013.xml", at))
-    assert got["weeks"] == [{"week": 12, "now": False}, {"week": 13, "now": False}] and got["earlier"] == 0
+    assert got["weeks"] == [{"week": 12, "now": False}, {"week": 13, "now": False}]
 
 
 def test_weeks_kept_in_station_servers_own_folder_are_station_studios(tmp_path):
@@ -113,7 +113,7 @@ def test_one_playlist_a_missing_one_or_none(tmp_path):
     xml.write_text("<plist/>")
     assert weeks_source(str(xml), None, xml, None) == {"kind": "file", "where": shown(xml)}
     assert weeks_source(str(tmp_path / "gone"), None, None, None) == {"kind": "missing", "where": shown(tmp_path / "gone")}
-    assert weeks_source("  ", None, None, None) is None
+    assert weeks_source("  ", None, None, None) == {"kind": "none"}
 
 
 # ---------- on the station's page (/api/state) ----------
@@ -127,7 +127,7 @@ def test_an_off_air_station_lists_its_weeks_without_moving_them_on(api, exports)
     sid = api("/api/stations", {"name": "Rebirth Classics", "playlist": str(exports)})[1]["id"]
     got = source_of(api, sid)
     assert got["kind"] == "exports" and got["where"] == shown(exports)
-    assert got["weeks"] == [{"week": 12, "now": True}] and got["earlier"] == 1
+    assert got["weeks"] == [{"week": 12, "now": True}]
     assert "music" not in got  # not known until the playlist is read
     assert not (api.app.store.home / "weeks.json").exists()  # nothing remembered by looking
     state = api("/api/state")[1]
@@ -205,7 +205,7 @@ def page(steps: str):
 
 
 def test_the_page_says_where_the_weeks_and_music_come_from():
-    got = page("""console.log(JSON.stringify(facts({kind: "studio", where: "~/.station-server/weeks/abc", earlier: 2,
+    got = page("""console.log(JSON.stringify(facts({kind: "studio", where: "~/.station-server/weeks/abc",
       weeks: [{week: 12, now: true}, {week: 13, now: false, at: "2026-12-28T00:00"}, {week: 14, now: false}],
       music: {places: [{folder: "/Volumes/Music/Rebirth", count: 400}, {folder: "~/Music", count: 20}], more: 1}})));""")
     assert [f["text"] for f in got] == ["Plays the weeks Station Studio sends", "Week 12 now",
@@ -217,13 +217,14 @@ def test_the_page_says_where_the_weeks_and_music_come_from():
 
 def test_the_page_says_when_theres_nothing_after_this_week_or_no_weeks_at_all():
     got = page("""console.log(JSON.stringify([
-      facts({kind: "exports", where: "~/x", earlier: 0, weeks: [{week: 12, now: true}],
+      facts({kind: "exports", where: "~/x", weeks: [{week: 12, now: true}],
              music: {places: [{folder: "~/Music", count: 1}], more: 0}}),
-      facts({kind: "studio", where: "~/w", earlier: 0, weeks: []}),
-      facts({kind: "exports", where: "~/x", earlier: 0, weeks: []}),
+      facts({kind: "studio", where: "~/w", weeks: []}),
+      facts({kind: "exports", where: "~/x", weeks: []}),
       facts({kind: "file", where: "~/week.xml"}),
       facts({kind: "missing", where: "/Volumes/Gone/x"}),
       facts(null),
+      facts({kind: "none"}),
       facts({kind: "file", where: "~/w.xml", music: {places: [{folder: "/a", count: 2}, {folder: "/b", count: 1}], more: 0}})]));""")
     assert [f["text"] for f in got[0]] == ["Plays the weeks in ~/x", "Week 12 now",
                                            "Nothing after week 12 yet: it plays again next week", "Its music is in ~/Music"]
@@ -234,4 +235,6 @@ def test_the_page_says_when_theres_nothing_after_this_week_or_no_weeks_at_all():
     assert got[4][0]["text"] == ("Its playlist isn't there: /Volumes/Gone/x. If it's on a drive or network share, "
                                  "connect that; otherwise choose it again in Edit › Station.")
     assert got[5] is None
-    assert got[6][1]["text"] == "Its music is in /a and /b"
+    assert got[6] == [{"text": "No playlist yet: let Station Studio send the weeks (Settings › Station Studio), "
+                               "or choose its exports folder in Edit › Station", "cls": ""}]
+    assert got[7][1]["text"] == "Its music is in /a and /b"

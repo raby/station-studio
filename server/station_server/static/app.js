@@ -147,7 +147,10 @@ const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", mi
 function sourceFacts(src) {
   if (!src) return null;
   const facts = [];
-  if (src.kind === "missing") {
+  if (src.kind === "none") {
+    // A to-do for a new station, not a fault: said plainly.
+    facts.push(el("span", {}, "No playlist yet: let Station Studio send the weeks (Settings › Station Studio), or choose its exports folder in Edit › Station"));
+  } else if (src.kind === "missing") {
     facts.push(el("span", { class: "warn" }, "Its playlist isn't there: ", src.where,
       ". If it's on a drive or network share, connect that; otherwise choose it again in Edit › Station."));
   } else if (src.kind === "file") {
@@ -1145,7 +1148,7 @@ function renderForm(view) {
             bind("music_folders", el("textarea", { rows: 2 }, v.music_folders))),
           el("label", {}, "Path rewrites (one per line: from = to)",
             bind("remaps", el("textarea", { rows: 2, placeholder: "/Users/rob/Music = D:/Music" }, v.remaps)))),
-        el("p", { class: "help" }, "Where to keep the music: each week names its songs where they are on Station Studio's computer. On this one, keep them in the same place, or anywhere in a music folder above, where they're found by name (with their album and artist folders when names repeat). Music from a Mac played on a PC: a path rewrite moves them all in one go. The station's page says where its music is found."),
+        el("p", { class: "help" }, "Where to keep the music: each week names its songs where they are on Station Studio's computer. On this one, keep them in the same place, or anywhere in a music folder above, where they're found by name (with their album and artist folders when names repeat). Music from a Mac played on a PC: a path rewrite points them all at their new place in one go. The station's page says where its music is found."),
       ),
       el("fieldset", {}, el("legend", {}, "Fallback"),
         el("div", { class: "grid" }, text("fallback", "Play this if the playlist can't be read",
@@ -1988,7 +1991,7 @@ function renderHelp() {
         "The station's page in Station Studio shows whether it's on air here, the song playing, the weeks it has, and warns when it has nothing after this week."),
       h2("Where things come from"),
       p("The station's page says where its weeks come from (the weeks Station Studio sends, or an exports folder), with the week playing now, when the next goes on and any after that, and says when there's nothing after this week. It also says where the station's music is found on this computer."),
-      p("Each week names its songs where they are on Station Studio's computer. Keep the music on this one in the same place, or anywhere in one of the station's music folders (Edit › Station), where songs are found by name, with their album and artist folders when names repeat. Music from a Mac played on a PC: a path rewrite (/Users/rob/Music = D:/Music) moves them all in one go. Songs that still can't be found are left out, and listed on the station's page."),
+      p("Each week names its songs where they are on Station Studio's computer. Keep the music on this one in the same place, or anywhere in one of the station's music folders (Edit › Station), where songs are found by name, with their album and artist folders when names repeat. Music from a Mac played on a PC: a path rewrite (/Users/rob/Music = D:/Music) points them all at their new place in one go. Songs that still can't be found are left out, and listed on the station's page."),
       h2("Two stations on one computer"),
       p("Add a station for each. They run side by side, each with its own playlist, server, clock and play log, and go on and off air separately: for example Rebirth Classics to port 8000 and Rebirth Radio to port 8002 of the same server, or each to a different server altogether. The sidebar shows each one's state, a microphone while a presenter is live, and headphones on the one you're listening to: Listen plays one station at a time, and Stop listening at the foot of the station list stops it from any page. If both take live shows, each needs its own live shows port, like 8010 and 8020."),
       h2("The other Station apps"),

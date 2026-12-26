@@ -44,9 +44,10 @@ def weeks_source(playlist: str, studio_weeks: Path | None, now_file: Path | None
                  upcoming: tuple[Path, datetime] | None) -> dict | None:
     """Where the station's playlist comes from, and the weeks it has:
     the one playing now (`now_file`), the next (`upcoming`: when it goes
-    on) and any after it. Weeks before now are only counted."""
+    on) and any after it, not those before. "none" when it has no playlist
+    yet (Station Studio may yet send its weeks)."""
     if not playlist.strip():
-        return None
+        return {"kind": "none"}
     p = Path(playlist).expanduser()
     if not p.exists():
         return {"kind": "missing", "where": shown(p)}
@@ -57,17 +58,16 @@ def weeks_source(playlist: str, studio_weeks: Path | None, now_file: Path | None
     # played before Edit › Station changed it, which applies next time on air).
     here = now_file is not None and _same(now_file.parent, p)
     now_week = next((n for n, f in files if here and f.name == now_file.name), None)
-    weeks, earlier = [], 0
+    weeks = []
     for number, f in files:
         if now_week is not None and number < now_week:
-            earlier += 1
             continue
         week = {"week": number, "now": number == now_week}
         if upcoming and here and f.name == upcoming[0].name:
             week["at"] = upcoming[1].isoformat(timespec="minutes")
         weeks.append(week)
     return {"kind": "studio" if _within(p, studio_weeks) else "exports", "where": shown(p),
-            "weeks": weeks, "earlier": earlier}
+            "weeks": weeks}
 
 
 # Where drives are mounted, and how deep a drive's own folder is there
