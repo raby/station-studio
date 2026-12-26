@@ -106,7 +106,8 @@ downloads a backup of everything in it as one file, and restores from
 one (on this computer or another); `station-studio backup` and
 `station-studio restore` do the same from a terminal. Exports go in
 its `exports/` folder, where Station Player finds them. The app keeps
-a log there too (`station-studio.log`). Before an update changes the
+a log there too (`station-studio.log`); if it can't start, it says why
+in a dialog that names the log. Before an update changes the
 database, Studio saves a copy of it in `backups/`
 (`before-update-<date>-<time>.db`, the last 3 kept). To go back after
 an update gone wrong: quit, copy the newest one over

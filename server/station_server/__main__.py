@@ -212,24 +212,33 @@ def _log_to_file(home: Path) -> None:
     log_to_file(home, "station-server")
 
 
-def _hand_over(port: int, url: str) -> int:
+def _couldnt_start(home: Path, reason: str) -> int:
+    """Say why Station Server can't start (in a dialog in the downloaded
+    app); its helper leaves it for the app that started it. Returns 1."""
+    from station_appkit import startfail
+    from station_server.desktop import CHILD_ENV
+    return startfail.fail(home, "Station Server", reason, home / "station-server.log",
+                          helper=bool(os.environ.get(CHILD_ENV)))
+
+
+def _hand_over(port: int, url: str, home: Path) -> int:
     """The Mac app itself starts its helper, which runs Station Server, so
     the stations stay on air with the window closed (and the app quit,
-    when the window is turned off)."""
+    when the window is turned off). If it can't start, says why."""
     import subprocess
-    import time
+    from station_appkit import startfail
     from station_server.desktop import CHILD_ENV, app_executable
     if not _running(port):
-        subprocess.Popen([str(app_executable()), "app", "--no-window", "--port", str(port)],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True,
-                         env={**os.environ, CHILD_ENV: "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"})
-        end = time.time() + 90  # the first start of a new download is slow while macOS checks it
-        while not _running(port):
-            if time.time() > end:
-                logging.error("Station Server did not start")
-                return 1
-            time.sleep(0.5)
+        startfail.clear(home)
+        proc = subprocess.Popen([str(app_executable()), "app", "--no-window", "--port", str(port)],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=True,
+                                env={**os.environ, CHILD_ENV: "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+        # The first start of a new download is slow while macOS checks it;
+        # said at once if the helper stops.
+        if not startfail.wait_for_helper(lambda: _running(port), proc, 90, step=0.5):
+            startfail.tell("Station Server", startfail.why_not(home, proc, "90 seconds"), home / "station-server.log")
+            return 1
     return 0
 
 
@@ -324,7 +333,7 @@ def _app(args) -> int:
         except Exception:  # never stop it going on air over this
             logging.getLogger(__name__).exception("Couldn't bring start at login up to date")
     if bundled() and sys.platform == "darwin" and app_executable() != Path(sys.executable):
-        code = _hand_over(args.port, url)
+        code = _hand_over(args.port, url, store.home)
         if code == 0 and not args.no_window:
             if store.config.open_window:
                 return _own_mac_window(url)
@@ -338,7 +347,9 @@ def _app(args) -> int:
     try:
         server = make_server(app, port=args.port)
     except OSError as exc:
-        raise SystemExit(f"Port {args.port} is in use ({exc}); try --port")
+        return _couldnt_start(store.home, f"Something else is using port {args.port}, which Station Server needs "
+                                          f"({exc}). Quit whatever that is (or restart the computer), then open "
+                                          "Station Server again (or, from a terminal, try --port).")
     app.resume()
     logging.info("Station Server %s at %s", __version__, url)
     print(f"Station Server {__version__} at {url}  (Ctrl+C quits)")
@@ -389,8 +400,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         return _check(args)
     if args.command == "app":
-        return _app(args)
+        return _app_saying_why(args)
     return _play(args)
+
+
+def _app_saying_why(args) -> int:
+    """_app(), with anything unexpected as it starts logged and, in the
+    downloaded app (which has no terminal), said in a dialog."""
+    try:
+        return _app(args)
+    except Exception as exc:
+        logging.exception("Station Server stopped with an error")
+        from station_appkit import startfail
+        from station_server.config import get_home
+        from station_server.desktop import bundled
+        if not bundled():
+            raise
+        return _couldnt_start(get_home(), startfail.unexpected(exc))
 
 
 if __name__ == "__main__":
