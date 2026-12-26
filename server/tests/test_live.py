@@ -1,5 +1,6 @@
 """Live shows: a presenter's encoder connects, goes on air in place of the music, and hands back."""
 import base64
+import errno
 import random
 import socket
 import subprocess
@@ -31,6 +32,21 @@ def free_ports() -> int:
         except OSError:
             continue
     raise RuntimeError("no free ports")
+
+
+def started(make):
+    """make(port), started on ports found free. Something else on the computer
+    (a busy CI runner) can take one between the look and the start: then
+    another pair is tried, as a hundred starts in a row may well meet that."""
+    for _ in range(5):
+        li = make(free_ports())
+        try:
+            li.start()
+            return li
+        except OSError as exc:
+            if exc.errno not in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None), 10013):
+                raise
+    raise RuntimeError("ports kept being taken")
 
 
 def mp3(seconds: float, freq: int = 440) -> bytes:
@@ -189,11 +205,23 @@ def test_starting_and_stopping_at_once_raises_nothing(monkeypatch):
     errors = []
     monkeypatch.setattr(threading, "excepthook", lambda args: errors.append(args.exc_value))
     for _ in range(100):
-        li = LiveInput(free_ports(), "x", "ffmpeg", on_source=lambda s: True, host="127.0.0.1")
-        li.start()
-        li.stop()
+        started(lambda port: LiveInput(port, "x", "ffmpeg", on_source=lambda s: True, host="127.0.0.1")).stop()
     time.sleep(0.5)
     assert errors == []
+
+
+def test_a_port_taken_between_the_look_and_the_start_is_tried_again(monkeypatch):
+    taken = socket.socket()
+    taken.bind(("127.0.0.1", 0))
+    taken.listen(1)
+    pair = iter([taken.getsockname()[1], free_ports()])
+    monkeypatch.setattr(__import__(__name__), "free_ports", lambda: next(pair))
+    try:
+        li = started(lambda port: LiveInput(port, "x", "ffmpeg", on_source=lambda s: True, host="127.0.0.1"))
+        assert li.port != taken.getsockname()[1]
+        li.stop()
+    finally:
+        taken.close()
 
 
 class FakeSource:
