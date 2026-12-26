@@ -101,9 +101,9 @@ def serve(host: str, port: int) -> None:
 
     click.echo(f"Starting station-studio on http://{host}:{port}")
     click.echo("(single worker — see DESIGN.md §16.11 / §16.13)")
-    hint = _other_computers_hint(host)
-    if hint:
-        click.echo(hint)
+    for hint in (_earlier_exports_hint(Path.cwd()), _other_computers_hint(host)):
+        if hint:
+            click.echo(hint)
     uvicorn.run(
         "api.main:app",
         host=host,
@@ -111,6 +111,28 @@ def serve(host: str, port: int) -> None:
         workers=1,
         reload=False,
     )
+
+
+def _earlier_exports_hint(start: Path) -> str | None:
+    """Before 1.34, `serve` saved exports in an `out` folder in whatever
+    folder it was started from. If that's here and has exports in it, say
+    where they are and where exports go now (after bootstrap)."""
+    earlier = start / "out"
+    if not earlier.is_dir() or not any(earlier.glob("*/*.xml")):
+        return None
+    from engine.database import make_engine, make_sessionmaker
+    from engine.exporter import resolve_output_dir
+
+    db_engine = make_engine()
+    try:
+        with make_sessionmaker(db_engine)() as db:
+            now = resolve_output_dir(db)
+    finally:
+        db_engine.dispose()
+    if now == earlier.resolve():
+        return None
+    return (f"Exports now go in {now} (Settings › Exports shows where). Ones saved before are still in "
+            f"{earlier.resolve()}: copy them across to see them in Station Studio, Station Player and Station Server.")
 
 
 def _other_computers_hint(host: str, environ=None) -> str | None:

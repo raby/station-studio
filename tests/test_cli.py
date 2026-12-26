@@ -159,9 +159,11 @@ def isolated_cli_home(monkeypatch, tmp_path):
     monkeypatch.setenv("STATION_STUDIO_HOME", str(home))
     monkeypatch.delenv("STATION_STUDIO_DB_URL", raising=False)
     monkeypatch.delenv("STATION_STUDIO_STATIONS_DIR", raising=False)
+    monkeypatch.delenv("STATION_STUDIO_EXPORT_DIR", raising=False)
     yield home
     os.environ.pop("STATION_STUDIO_DB_URL", None)
     os.environ.pop("STATION_STUDIO_STATIONS_DIR", None)
+    os.environ.pop("STATION_STUDIO_EXPORT_DIR", None)
 
 
 def test_seed_subcommand_populates_stations_dir(
@@ -890,6 +892,43 @@ def test_wrote_output_format_is_uniform(
     assert r_bk.exit_code == 0
     assert "Wrote " in r_bk.output
     assert " bytes)" in r_bk.output
+
+
+def test_export_to_disk_goes_to_the_app_homes_exports_wherever_started(
+    runner: CliRunner, cli_home_with_station_and_pool: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """Started from any folder, `export --to-disk` writes to the app-home's
+    exports/ (where Station Player looks), not an `out` folder there."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert runner.invoke(main, ["generate", "cli-minimal", "--week", "1"]).exit_code == 0
+    r = runner.invoke(main, ["export", "1", "--to-disk"])
+    assert r.exit_code == 0, r.output
+    written = cli_home_with_station_and_pool / "exports" / "cli-minimal" / "001.xml"
+    assert written.is_file() and f"Wrote {written}" in r.output
+    assert not (elsewhere / "out").exists()
+
+
+def test_serve_says_where_exports_saved_before_are(
+    runner: CliRunner, isolated_cli_home: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """Exports saved by an older `serve` in an `out` folder where it's
+    started: serve says they're still there, and where exports go now."""
+    start = tmp_path / "where-i-run-it"
+    (start / "out" / "rock").mkdir(parents=True)
+    (start / "out" / "rock" / "001.xml").write_text("<plist/>")
+    monkeypatch.chdir(start)
+    with patch("uvicorn.run"):
+        r = runner.invoke(main, ["serve"])
+    assert r.exit_code == 0, r.output
+    assert f"Exports now go in {(isolated_cli_home / 'exports').resolve()}" in r.output
+    assert f"still in {(start / 'out').resolve()}" in r.output
+    # Nothing to say with no exports there (an empty out, or none at all).
+    (start / "out" / "rock" / "001.xml").unlink()
+    with patch("uvicorn.run"):
+        r = runner.invoke(main, ["serve"])
+    assert "Exports now go in" not in r.output
 
 
 # ---------- CLI and app generate the same week ----------

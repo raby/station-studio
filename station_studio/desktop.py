@@ -396,12 +396,10 @@ def attach_routes(app, desk: DesktopState) -> None:
 def serve(port: int, show: bool) -> int:
     from station_studio.bootstrap import bootstrap
 
+    # bootstrap() also points exports at the data folder's exports/, not
+    # wherever the app happened to start ("/" on a Mac, the install folder
+    # on Windows).
     home = bootstrap(echo=logger.info).home
-    # Exports go in the data folder's exports/ (where Station Player and
-    # Station Server look for them), not wherever the app happened to
-    # start: "/" on a Mac, the install folder on Windows. Settings › Exports
-    # shows where; no setting changes it yet.
-    os.environ.setdefault("STATION_STUDIO_EXPORT_DIR", str(home / "exports"))
     os.chdir(home)
 
     import uvicorn

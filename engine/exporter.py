@@ -67,9 +67,11 @@ _PLAYLIST_KEY_ORDER = [
 _DEFAULT_LIBRARY_PERSISTENT_ID = "STATION_STUDIO"
 _DEFAULT_MUSIC_FOLDER = "file://localhost/"
 
-# Default destination for export_playlist_to_disk when no Config override is
-# set. Relative paths resolve against the process CWD (typically the repo
-# root when running via scripts/* or the API).
+# Default destination for export_playlist_to_disk when neither Config nor
+# STATION_STUDIO_EXPORT_DIR says. Every way of starting Studio (the CLI,
+# Docker, the downloaded app) sets that to the app-home's exports/ in
+# station_studio.bootstrap, so this is only for running the API straight
+# from the repo (make dev, scripts/*), where it's the repo's out/.
 _DEFAULT_OUTPUT_DIR = "out"
 
 
@@ -367,7 +369,7 @@ def resolve_output_dir(db: Session) -> Path:
     """Resolve the configured disk-export directory to an absolute path.
 
     Reads Config key 'playlist_output_dir' if set, else
-    $STATION_STUDIO_EXPORT_DIR (the downloaded app sets it to the app-home's
+    $STATION_STUDIO_EXPORT_DIR (bootstrap sets it to the app-home's
     `exports/`, where Station Player looks), else _DEFAULT_OUTPUT_DIR.
     User-supplied paths may be absolute, relative, or '~'-prefixed; all are
     normalised to an absolute Path.
