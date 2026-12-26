@@ -116,19 +116,23 @@ def serve(host: str, port: int) -> None:
 def _earlier_exports_hint(start: Path) -> str | None:
     """Before 1.34, `serve` saved exports in an `out` folder in whatever
     folder it was started from. If that's here and has exports in it, say
-    where they are and where exports go now (after bootstrap)."""
+    where they are and where exports go now (after bootstrap). Only a
+    note: if it can't tell, it says nothing rather than stop serve."""
     earlier = start / "out"
-    if not earlier.is_dir() or not any(earlier.glob("*/*.xml")):
-        return None
-    from engine.database import make_engine, make_sessionmaker
-    from engine.exporter import resolve_output_dir
-
-    db_engine = make_engine()
     try:
-        with make_sessionmaker(db_engine)() as db:
-            now = resolve_output_dir(db)
-    finally:
-        db_engine.dispose()
+        if not earlier.is_dir() or not any(earlier.glob("*/*.xml")):
+            return None
+        from engine.database import make_engine, make_sessionmaker
+        from engine.exporter import resolve_output_dir
+
+        db_engine = make_engine()
+        try:
+            with make_sessionmaker(db_engine)() as db:
+                now = resolve_output_dir(db)
+        finally:
+            db_engine.dispose()
+    except Exception:  # noqa: BLE001 - a note must never keep Studio from starting
+        return None
     if now == earlier.resolve():
         return None
     return (f"Exports now go in {now} (Settings › Exports shows where). Ones saved before are still in "

@@ -924,6 +924,11 @@ def test_serve_says_where_exports_saved_before_are(
     assert r.exit_code == 0, r.output
     assert f"Exports now go in {(isolated_cli_home / 'exports').resolve()}" in r.output
     assert f"still in {(start / 'out').resolve()}" in r.output
+    # If it can't tell where exports go now, it says nothing, and serve
+    # still starts.
+    with patch("uvicorn.run") as uv, patch("engine.exporter.resolve_output_dir", side_effect=OSError("disk")):
+        r = runner.invoke(main, ["serve"])
+    assert r.exit_code == 0 and uv.called and "Exports now go in" not in r.output
     # Nothing to say with no exports there (an empty out, or none at all).
     (start / "out" / "rock" / "001.xml").unlink()
     with patch("uvicorn.run"):
