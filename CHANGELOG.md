@@ -6,21 +6,27 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-26
+
+When the downloaded app can't start, it says why; and from pip or Docker, exports go in the data folder.
+
 ### Fixed
 
 - When the downloaded app can't start (the copy of the database before
   an update can't be made, the database can't be updated, or something
   else has its port), it says why in a dialog, with where its log is,
-  instead of only in the log. On a Mac, where the app starts a helper,
-  that's said as soon as the helper stops, not after waiting out a
-  minute or more.
+  instead of only in the log, also when it starts at login or after
+  Update now. On a Mac, where the app starts a helper, that's said as
+  soon as the helper stops, not after waiting out a minute or more.
 - Run from pip (`station-studio serve`, and the other commands) or in
   Docker, Station Studio saves exports in its data folder's `exports/`,
   as the downloaded app does, where Station Player and Station Server
   find them. It used to make an `out` folder in whichever folder it was
   started from (in Docker, outside the data volume, so they were lost
   with the container). Exports saved there before stay where they are:
-  `serve` says where, when it's started from that folder.
+  `serve` says where, when it's started from that folder. If Station
+  Player or Station Server played weeks from that folder, choose the new
+  one in them, or they'll stop getting new weeks.
 
 ## [1.33.0] - 2026-12-18
 

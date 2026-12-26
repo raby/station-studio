@@ -3,14 +3,19 @@ log file: the app has no terminal, and a log nobody knows about tells
 nobody anything.
 
 Often what fails is a helper the opened app started (the Mac apps run in
-one, and Station Player does on Windows too). The helper writes why with
-note() as it stops; the opened app, done waiting for it (wait_for_helper
-notices at once when it has stopped), shows that with tell(), or why_not()
-when the helper stopped without a word. fail() notes or tells, as fits.
+one, and Station Player does on Windows too). The opened app starts it
+with waiting_env() in its environment and waits; the helper writes why
+with note() as it stops, and the opened app, done waiting (wait_for_helper
+notices at once when it has stopped), shows that with tell(), or
+why_not() when the helper stopped without a word. fail() notes or tells,
+as fits: it notes only when someone is waiting, so a helper started at
+login or by Update now, with nobody waiting, says why itself.
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -22,6 +27,30 @@ logger = logging.getLogger(__name__)
 FILE = "start-failed.txt"
 # An older note is from some other start, not the one being waited for.
 FRESH = 600
+
+# In a helper's environment when the app that started it is waiting to say
+# why it couldn't start. Read as this module loads and taken out of the
+# environment, so nothing this process starts later (Update now's new
+# version, say) takes it that someone's waiting for it.
+WAITED_ON = "STATION_START_WAITED_ON"
+_waited_on = os.environ.pop(WAITED_ON, "") == "1"
+
+# What was last said, for a start that's tried again by itself (Station
+# Server at login, every 30 seconds on a Mac): the same reason isn't said
+# again for an hour, only logged.
+SAID = "start-failed-said.json"
+AGAIN = 3600
+
+
+def waited_on() -> bool:
+    """Whether the app that started this one is waiting to say why it
+    couldn't start (it was started with waiting_env())."""
+    return _waited_on
+
+
+def waiting_env() -> dict[str, str]:
+    """For the environment of a helper this app starts and waits for."""
+    return {WAITED_ON: "1"}
 
 
 def note(folder: Path, reason: str) -> None:
@@ -110,15 +139,37 @@ def tell(name: str, reason: str, log: Path | None = None, show: Callable[[str, s
         logger.exception("Couldn't show why %s couldn't start", name)
 
 
-def fail(folder: Path, name: str, reason: str, log: Path | None = None, helper: bool = False, **kw) -> int:
-    """It can't start: a helper notes why, for the app that opened it to
-    tell; anything else tells now. Returns 1, the exit code to stop with."""
-    if helper:
+def fail(folder: Path, name: str, reason: str, log: Path | None = None, helper: bool | None = None,
+         quiet_repeats: bool = False, now: float | None = None, **kw) -> int:
+    """It can't start: a helper someone's waiting for (waited_on(), unless
+    `helper` says) notes why, for the app that opened it to tell; anything
+    else tells now. With `quiet_repeats` (a start tried again by itself),
+    the same reason told within the hour is only logged. Returns 1, the
+    exit code to stop with."""
+    if waited_on() if helper is None else helper:
         logger.error("%s couldn't start: %s", name, reason)
         note(folder, reason)
-    else:
-        tell(name, reason, log, **kw)
+        return 1
+    now = time.time() if now is None else now
+    if quiet_repeats and _said_lately(folder, reason, now):
+        logger.error("%s couldn't start (said already, within the hour): %s", name, reason)
+        return 1
+    tell(name, reason, log, **kw)
+    if quiet_repeats:
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / SAID).write_text(json.dumps({"reason": reason, "at": now}), encoding="utf-8")
+        except OSError:
+            pass  # then it may be said again: better than not at all
     return 1
+
+
+def _said_lately(folder: Path, reason: str, now: float) -> bool:
+    try:
+        said = json.loads((folder / SAID).read_text(encoding="utf-8"))
+        return said["reason"] == reason and 0 <= now - float(said["at"]) < AGAIN
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def _dialog(title: str, detail: str) -> None:  # pragma: no cover - needs a Mac or Windows

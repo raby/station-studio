@@ -477,6 +477,63 @@ def test_ambient_trees_are_tiered_firs_not_spikes(page):
             assert steps >= 12, (scene, width, height, steps)
 
 
+def test_ambient_stream_woods_are_drawn_once_per_size_and_look_the_same(page):
+    """The Stream's woods don't move: drawn once for the window's size and
+    copied each frame (drawing their firs every frame was most of it), and
+    the copy looks as drawing them straight onto the sky did."""
+    got = page.evaluate("""() => {
+      const pic = (w, h) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; return cv; };
+      AMB.things = []; AMB.moments = { egg: { at: 1e9, seed: 0.5 }, star: { at: 1e9, seed: 0.5 } }; AMB.woods = null;
+      const a = pic(900, 600), g = a.getContext("2d");
+      drawStream(g, 900, 600, 50, 1);
+      const first = AMB.woods.canvas;
+      drawStream(g, 900, 600, 51, 1);
+      const same = AMB.woods.canvas === first;
+      // As it was drawn before: the firs straight onto the sky, every frame.
+      const b = pic(900, 600), h = b.getContext("2d");
+      const sky = h.createLinearGradient(0, 0, 0, 600 * 0.6);
+      sky.addColorStop(0, "#a9cdb8"); sky.addColorStop(1, "#e7dfb6");
+      h.fillStyle = sky; h.fillRect(0, 0, 900, 600);
+      const size = 600, more = Math.max(1, 900 / size / 1.6);
+      for (const [color, lit, base, tall, count, seed] of [["#88ad95", "#9dbea6", 0.47, 0.15, 34, 1],
+          ["#6f9a7f", "#84ad92", 0.53, 0.2, 26, 20], ["#3f6b52", "#52805f", 0.59, 0.27, 18, 50]]) {
+        const n = Math.round(count * more);
+        for (const [fill, lift] of [[lit, 0.035], [color, 0]]) {
+          h.fillStyle = fill; h.fillRect(0, 600 * base, 900, 600 * 0.2);
+          for (let i = 0; i < n; i++) {
+            const x = (i + steady(i + seed) * 0.8) / n * 900, th = size * tall * (0.55 + steady(i + seed + 7) * 0.45);
+            fir(h, x - th * lift, 600 * base + 2 - th * lift, th, 0.27);
+          }
+        }
+      }
+      // Compare the sky and woods (above the ground, which the scene draws next).
+      const top = Math.floor(600 * 0.62), pa = g.getImageData(0, 0, 900, top).data, pb = h.getImageData(0, 0, 900, top).data;
+      let worst = 0, differ = 0;
+      for (let i = 0; i < pa.length; i++) {
+        const d = Math.abs(pa[i] - pb[i]);
+        worst = Math.max(worst, d);
+        if (d > 1) differ++;
+      }
+      const share = differ / pa.length;
+      drawStream(g, 1200, 600, 52, 1);
+      const resized = AMB.woods.canvas !== first && AMB.woods.key === "1200x600";
+      openAmbient();
+      setAmbientScene("stream");
+      drawStream(g, 1200, 600, 53, 1);
+      setAmbientScene("waves");
+      const droppedOnLeaving = AMB.woods === null;
+      setAmbientScene("stream");
+      drawStream(g, 1200, 600, 54, 1);
+      closeAmbient();
+      const droppedOnClosing = AMB.woods === null;
+      return { same, worst, share, resized, droppedOnLeaving, droppedOnClosing };
+    }""")
+    assert got["same"] and got["resized"] and got["droppedOnLeaving"] and got["droppedOnClosing"], got
+    # At most rounding (out of 255), and only where a fir's soft edge meets
+    # the sky: blending it in two steps rounds a little differently.
+    assert got["worst"] <= 4 and got["share"] < 0.02, got
+
+
 def test_ambient_plays_a_recording_when_there_is_one(page, tmp_path):
     # A recording for Rain, as the app would ship it in static/ambient/.
     rec = tone(tmp_path / "rain.wav", 2.0, 0.3, 300).read_bytes()

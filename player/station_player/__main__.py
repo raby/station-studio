@@ -193,10 +193,10 @@ def _misplaced() -> bool:
 
 def _couldnt_start(reason: str) -> int:
     """Say why Station Player can't start (in a dialog in the downloaded
-    app); a helper leaves it for the app that started it. Returns 1."""
+    app); a helper leaves it for the app that started it, when that's
+    waiting for it (not when started by Update now). Returns 1."""
     home = get_home()
-    return startfail.fail(home, "Station Player", reason, home / "station-player.log",
-                          helper=bool(os.environ.get(_CHILD_ENV)))
+    return startfail.fail(home, "Station Player", reason, home / "station-player.log")
 
 
 def _start_detached(port: int, sources: list[str], url: str, station: str | None = None) -> bool:
@@ -209,7 +209,7 @@ def _start_detached(port: int, sources: list[str], url: str, station: str | None
                                 stderr=subprocess.DEVNULL, start_new_session=True,
                                 # PYINSTALLER_RESET_ENVIRONMENT: the downloaded app's helper
                                 # starts afresh, not as part of the app that started it.
-                                env={**os.environ, _CHILD_ENV: "1",
+                                env={**os.environ, _CHILD_ENV: "1", **startfail.waiting_env(),
                                      **({"PYINSTALLER_RESET_ENVIRONMENT": "1"} if bundled() else {})})
     except OSError as exc:
         _couldnt_start(f"It couldn't start its helper: {exc}")

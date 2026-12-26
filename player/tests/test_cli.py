@@ -553,7 +553,7 @@ def test_the_opened_app_says_why_its_helper_stopped_at_once(monkeypatch, tmp_pat
 
     def popen(cmd, **kw):
         from station_appkit import startfail
-        assert kw["env"][cli._CHILD_ENV] == "1"
+        assert kw["env"][cli._CHILD_ENV] == "1" and kw["env"][startfail.WAITED_ON] == "1"
         startfail.note(home, "Something else is using port 8765, which Station Player needs.")
         return _StoppedHelper()
 
@@ -567,8 +567,10 @@ def test_the_opened_app_says_why_its_helper_stopped_at_once(monkeypatch, tmp_pat
 
 
 def test_a_helper_whose_port_is_taken_leaves_why_for_its_opener(monkeypatch, tmp_path, dialogs):
+    from station_appkit import startfail
     monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
     monkeypatch.setenv(cli._CHILD_ENV, "1")
+    monkeypatch.setattr(startfail, "_waited_on", True)  # its opener waits
     monkeypatch.setattr(cli, "_log_to_file", lambda: None)
     monkeypatch.setattr(cli, "_running_instance", lambda url: False)
     monkeypatch.setattr(cli, "_wait_for_instance", lambda url, s: False)
@@ -576,6 +578,22 @@ def test_a_helper_whose_port_is_taken_leaves_why_for_its_opener(monkeypatch, tmp
     assert cli.main(["--app", "--no-browser"]) == 1
     assert dialogs == []
     assert "port 8765" in (tmp_path / "player-home" / "start-failed.txt").read_text()
+
+
+def test_a_helper_nobody_waits_for_says_why_itself(monkeypatch, tmp_path, dialogs):
+    """Started by Update now (or at login), with nobody waiting for it, a
+    helper says why it couldn't start: a note would go unread."""
+    from station_appkit import startfail
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+    monkeypatch.setenv(cli._CHILD_ENV, "1")
+    monkeypatch.setattr(startfail, "_waited_on", False)
+    monkeypatch.setattr(cli, "_log_to_file", lambda: None)
+    monkeypatch.setattr(cli, "_running_instance", lambda url: False)
+    monkeypatch.setattr(cli, "_wait_for_instance", lambda url, s: False)
+    monkeypatch.setattr(cli, "make_server", lambda app, port: (_ for _ in ()).throw(OSError("in use")))
+    assert cli.main(["--app", "--no-browser"]) == 1
+    assert dialogs[0][1].startswith("Something else is using port 8765, which Station Player needs (in use).")
+    assert not (tmp_path / "player-home" / "start-failed.txt").exists()
 
 
 def test_the_app_says_when_its_port_is_taken(monkeypatch, tmp_path, dialogs):

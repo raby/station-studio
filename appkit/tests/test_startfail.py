@@ -103,6 +103,59 @@ def test_a_dialog_that_fails_is_logged_not_raised(caplog):
     assert "Couldn't show why Station Server couldn't start" in caplog.text
 
 
+def test_only_a_helper_someone_waits_for_leaves_a_note(tmp_path, monkeypatch):
+    shown = []
+    show = lambda title, detail: shown.append(detail)  # noqa: E731
+    # Started at login or by Update now: nobody's waiting, so it says why itself.
+    monkeypatch.setattr(startfail, "_waited_on", False)
+    startfail.fail(tmp_path, "Station Server", "port taken", show=show, frozen=True)
+    assert shown == ["port taken"] and startfail.take(tmp_path) is None
+    # Started by the app, which waits: it leaves why for that app.
+    monkeypatch.setattr(startfail, "_waited_on", True)
+    startfail.fail(tmp_path, "Station Server", "port taken", show=show, frozen=True)
+    assert shown == ["port taken"] and startfail.take(tmp_path) == "port taken"
+
+
+def test_the_waiting_mark_is_read_once_and_not_passed_on(monkeypatch):
+    import importlib
+
+    monkeypatch.setenv(startfail.WAITED_ON, "1")
+    fresh = importlib.reload(startfail)
+    try:
+        assert fresh.waited_on() and startfail.WAITED_ON not in os.environ
+        assert fresh.waiting_env() == {fresh.WAITED_ON: "1"}
+    finally:
+        importlib.reload(startfail)  # as it was: nobody waiting
+    assert not startfail.waited_on()
+
+
+def test_what_an_app_starts_later_isnt_taken_to_be_waited_on(monkeypatch):
+    from station_appkit import selfupdate
+
+    started = {}
+    monkeypatch.setenv(startfail.WAITED_ON, "1")  # as if it had stayed in the environment
+    monkeypatch.setattr(selfupdate.subprocess, "Popen", lambda cmd, env, **kw: started.update(env))
+    selfupdate.detached(["new-version"], env={"STATION_SERVER_CHILD": "1"})
+    assert startfail.WAITED_ON not in started and started["STATION_SERVER_CHILD"] == "1"
+
+
+def test_a_start_tried_again_by_itself_says_the_same_reason_once_an_hour(tmp_path, caplog):
+    shown = []
+    show = lambda title, detail: shown.append(detail)  # noqa: E731
+    say = lambda reason, at: startfail.fail(tmp_path, "Station Server", reason, helper=False, quiet_repeats=True,  # noqa: E731
+                                            now=at, show=show, frozen=True)
+    say("port taken", 1000)
+    say("port taken", 1030)  # launchd tries again 30 seconds later
+    assert shown == ["port taken"]
+    assert "said already, within the hour" in caplog.text
+    say("can't read its settings", 1060)  # another reason is said
+    say("can't read its settings", 1000 + 3700)  # and after an hour, again
+    assert shown == ["port taken", "can't read its settings", "can't read its settings"]
+    # Opened by someone (not tried again by itself): always said.
+    startfail.fail(tmp_path, "Station Server", "can't read its settings", helper=False, now=3800, show=show, frozen=True)
+    assert len(shown) == 4
+
+
 def test_fail_tells_now_or_as_a_helper_leaves_a_note_for_its_opener(tmp_path):
     shown = []
     show = lambda title, detail: shown.append(title)  # noqa: E731
