@@ -910,6 +910,24 @@ def test_export_to_disk_goes_to_the_app_homes_exports_wherever_started(
     assert not (elsewhere / "out").exists()
 
 
+def test_serve_says_nothing_when_exports_still_go_there_by_another_path(
+    runner: CliRunner, isolated_cli_home: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """Exports set to go to that same `out` folder, by a link to it: they're
+    where they were, so there's nothing to say."""
+    start = tmp_path / "where-i-run-it"
+    (start / "out" / "rock").mkdir(parents=True)
+    (start / "out" / "rock" / "001.xml").write_text("<plist/>")
+    link = tmp_path / "link-to-out"
+    link.symlink_to(start / "out", target_is_directory=True)
+    monkeypatch.setenv("STATION_STUDIO_EXPORT_DIR", str(link))
+    monkeypatch.chdir(start)
+    with patch("uvicorn.run"):
+        r = runner.invoke(main, ["serve"])
+    assert r.exit_code == 0, r.output
+    assert "Exports now go in" not in r.output
+
+
 def test_serve_says_where_exports_saved_before_are(
     runner: CliRunner, isolated_cli_home: Path, tmp_path: Path, monkeypatch
 ) -> None:
@@ -924,6 +942,7 @@ def test_serve_says_where_exports_saved_before_are(
     assert r.exit_code == 0, r.output
     assert f"Exports now go in {(isolated_cli_home / 'exports').resolve()}" in r.output
     assert f"still in {(start / 'out').resolve()}" in r.output
+    assert "if Station Player or Station Server played weeks from there, choose the new folder in them" in r.output
     # If it can't tell where exports go now, it says nothing, and serve
     # still starts.
     with patch("uvicorn.run") as uv, patch("engine.exporter.resolve_output_dir", side_effect=OSError("disk")):

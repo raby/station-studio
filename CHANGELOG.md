@@ -20,7 +20,9 @@ this project uses semantic versioning.
   find them. It used to make an `out` folder in whichever folder it was
   started from (in Docker, outside the data volume, so they were lost
   with the container). Exports saved there before stay where they are:
-  `serve` says where, when it's started from that folder.
+  `serve` says where, when it's started from that folder. If Station
+  Player or Station Server played weeks from that folder, choose the new
+  one in them, or they'll stop getting new weeks.
 
 ## [1.33.0] - 2026-12-18
 
