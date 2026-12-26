@@ -33,6 +33,13 @@ def _within(path: Path, folder: Path | None) -> bool:
         return False
 
 
+def _same(a: Path, b: Path) -> bool:
+    try:
+        return a == b or a.resolve() == b.resolve()
+    except OSError:
+        return False
+
+
 def weeks_source(playlist: str, studio_weeks: Path | None, now_file: Path | None,
                  upcoming: tuple[Path, datetime] | None) -> dict | None:
     """Where the station's playlist comes from, and the weeks it has:
@@ -46,14 +53,17 @@ def weeks_source(playlist: str, studio_weeks: Path | None, now_file: Path | None
     if not p.is_dir():
         return {"kind": "file", "where": shown(p)}
     files = sorted(week_files(p).values())
-    now_week = next((n for n, f in files if now_file is not None and f.name == now_file.name), None)
+    # Only a week in this folder is playing now (not one from the folder it
+    # played before Edit › Station changed it, which applies next time on air).
+    here = now_file is not None and _same(now_file.parent, p)
+    now_week = next((n for n, f in files if here and f.name == now_file.name), None)
     weeks, earlier = [], 0
     for number, f in files:
         if now_week is not None and number < now_week:
             earlier += 1
             continue
         week = {"week": number, "now": number == now_week}
-        if upcoming and f.name == upcoming[0].name:
+        if upcoming and here and f.name == upcoming[0].name:
             week["at"] = upcoming[1].isoformat(timespec="minutes")
         weeks.append(week)
     return {"kind": "studio" if _within(p, studio_weeks) else "exports", "where": shown(p),
@@ -108,4 +118,4 @@ def music_places(paths: list[Path | None], limit: int = 3) -> dict | None:
         return None
     ranked = _places(folders).most_common()
     return {"places": [{"folder": shown(f), "count": n} for f, n in ranked[:limit]],
-            "more": len(ranked) - limit if len(ranked) > limit else 0, "found": len(folders)}
+            "more": len(ranked) - limit if len(ranked) > limit else 0}

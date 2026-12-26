@@ -4,9 +4,11 @@ has, and where its songs are found (item 45)."""
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -31,7 +33,7 @@ def P(text: str) -> str:
 def test_songs_in_one_folder_of_music_name_that_folder():
     got = music_places([Path("/Volumes/Music/Rebirth/A/One/1.mp3"), Path("/Volumes/Music/Rebirth/B/Two/2.mp3"),
                         None])  # None: a song not found
-    assert got == {"places": [{"folder": P("/Volumes/Music/Rebirth"), "count": 2}], "more": 0, "found": 2}
+    assert got == {"places": [{"folder": P("/Volumes/Music/Rebirth"), "count": 2}], "more": 0}
 
 
 def test_songs_spread_wider_name_the_biggest_places_and_count_the_rest():
@@ -41,7 +43,7 @@ def test_songs_spread_wider_name_the_biggest_places_and_count_the_rest():
     got = music_places(paths)
     assert [p["folder"] for p in got["places"]] == [P("/Volumes/Music/Rebirth"), P("/Users/rob/Music/Old"),
                                                          P("/srv/a/x")]
-    assert [p["count"] for p in got["places"]] == [5, 3, 1] and got["more"] == 1 and got["found"] == 10
+    assert [p["count"] for p in got["places"]] == [5, 3, 1] and got["more"] == 1
 
 
 def test_one_library_with_a_folder_per_artist_is_one_place():
@@ -88,6 +90,15 @@ def test_the_weeks_it_has_from_now_with_when_the_next_goes_on(tmp_path):
     assert got == {"kind": "exports", "where": shown(folder), "earlier": 2, "weeks": [
         {"week": 12, "now": True}, {"week": 13, "now": False, "at": at.isoformat(timespec="minutes")},
         {"week": 14, "now": False}]}
+
+
+def test_a_week_playing_from_another_folder_isnt_this_folders(tmp_path):
+    # Edit › Station chose another folder while on air: that applies next time.
+    folder = weeks_folder(tmp_path, [12, 13])
+    other = tmp_path / "before"
+    at = datetime(2026, 12, 28).astimezone()
+    got = weeks_source(str(folder), None, other / "012.xml", (other / "013.xml", at))
+    assert got["weeks"] == [{"week": 12, "now": False}, {"week": 13, "now": False}] and got["earlier"] == 0
 
 
 def test_weeks_kept_in_station_servers_own_folder_are_station_studios(tmp_path):
@@ -140,6 +151,34 @@ def test_the_weeks_station_studio_sent_and_where_their_music_is(api, tmp_path): 
     assert runner._places is first  # worked out once for each playlist loaded
 
 
+def test_on_air_its_the_week_playing_and_the_folder_isnt_looked_at_every_poll(api, exports, monkeypatch):  # noqa: F811
+    month_ago = time.time() - 30 * 86400
+    for name in ("011.xml", "012.xml"):  # exported weeks ago, as they would be
+        os.utime(exports / name, (month_ago, month_ago))
+    sid = api("/api/stations", {"name": "Rebirth Classics", "playlist": str(exports)})[1]["id"]
+    runner = api.app.runners[sid]
+    looked = []
+    real = runner._look_at_source
+    monkeypatch.setattr(runner, "_look_at_source", lambda on: looked.append(on) or real(on))
+    runner._source = None  # as for a new look (saving the station showed it already)
+    assert [w["week"] for w in source_of(api, sid)["weeks"] if w["now"]] == [12]
+    shutil.copy(exports / "012.xml", exports / "013.xml")
+    assert [w["week"] for w in source_of(api, sid)["weeks"]] == [12]  # a few seconds old: not looked again
+    assert looked == [False]
+    # Going on air (here, with week 11 playing) changes what it depends on: looked at at once.
+    runner.state, runner.xml = "on", exports / "011.xml"
+    try:
+        got = source_of(api, sid)
+    finally:
+        runner.state, runner.xml = "off", None
+    assert looked == [False, True]
+    assert [(w["week"], w["now"]) for w in got["weeks"]] == [(11, True), (12, False), (13, False)]
+    # And after a few seconds, off air again, the new week is seen.
+    monkeypatch.setattr(runner, "SOURCE_FRESH", 0.0)
+    got = source_of(api, sid)["weeks"]
+    assert [(w["week"], w["now"], "at" in w) for w in got] == [(12, True, False), (13, False, True)]
+
+
 # ---------- the line on the page (static/app.js sourceFacts) ----------
 
 
@@ -168,10 +207,10 @@ def page(steps: str):
 def test_the_page_says_where_the_weeks_and_music_come_from():
     got = page("""console.log(JSON.stringify(facts({kind: "studio", where: "~/.station-server/weeks/abc", earlier: 2,
       weeks: [{week: 12, now: true}, {week: 13, now: false, at: "2026-12-28T00:00"}, {week: 14, now: false}],
-      music: {places: [{folder: "/Volumes/Music/Rebirth", count: 400}, {folder: "~/Music", count: 20}], more: 1, found: 421}})));""")
+      music: {places: [{folder: "/Volumes/Music/Rebirth", count: 400}, {folder: "~/Music", count: 20}], more: 1}})));""")
     assert [f["text"] for f in got] == ["Plays the weeks Station Studio sends", "Week 12 now",
                                         "Week 13 from [2026-12-28T00:00]", "Week 14",
-                                        "Its music is in /Volumes/Music/Rebirth and 2 more places"]
+                                        "Its music is in /Volumes/Music/Rebirth, ~/Music and 1 more place"]
     assert got[0]["title"] == "Kept in ~/.station-server/weeks/abc" and got[1]["cls"] == "ok"
     assert got[4]["title"] == "/Volumes/Music/Rebirth (400 songs)\n~/Music (20 songs)"
 
@@ -179,17 +218,20 @@ def test_the_page_says_where_the_weeks_and_music_come_from():
 def test_the_page_says_when_theres_nothing_after_this_week_or_no_weeks_at_all():
     got = page("""console.log(JSON.stringify([
       facts({kind: "exports", where: "~/x", earlier: 0, weeks: [{week: 12, now: true}],
-             music: {places: [{folder: "~/Music", count: 1}], more: 0, found: 1}}),
+             music: {places: [{folder: "~/Music", count: 1}], more: 0}}),
       facts({kind: "studio", where: "~/w", earlier: 0, weeks: []}),
       facts({kind: "exports", where: "~/x", earlier: 0, weeks: []}),
       facts({kind: "file", where: "~/week.xml"}),
       facts({kind: "missing", where: "/Volumes/Gone/x"}),
-      facts(null)]));""")
+      facts(null),
+      facts({kind: "file", where: "~/w.xml", music: {places: [{folder: "/a", count: 2}, {folder: "/b", count: 1}], more: 0}})]));""")
     assert [f["text"] for f in got[0]] == ["Plays the weeks in ~/x", "Week 12 now",
                                            "Nothing after week 12 yet: it plays again next week", "Its music is in ~/Music"]
     assert got[0][2]["cls"] == "warn"
     assert [f["text"] for f in got[1]] == ["Plays the weeks Station Studio sends", "None sent yet"]
     assert [f["text"] for f in got[2]] == ["Plays the weeks in ~/x", "No weeks there yet"]
     assert [f["text"] for f in got[3]] == ["Plays one playlist: ~/week.xml"]
-    assert got[4][0]["text"] == "Its playlist isn't there: /Volumes/Gone/x. Choose it again in Edit › Station."
+    assert got[4][0]["text"] == ("Its playlist isn't there: /Volumes/Gone/x. If it's on a drive or network share, "
+                                 "connect that; otherwise choose it again in Edit › Station.")
     assert got[5] is None
+    assert got[6][1]["text"] == "Its music is in /a and /b"

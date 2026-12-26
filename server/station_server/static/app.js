@@ -148,7 +148,8 @@ function sourceFacts(src) {
   if (!src) return null;
   const facts = [];
   if (src.kind === "missing") {
-    facts.push(el("span", { class: "warn" }, "Its playlist isn't there: ", src.where, ". Choose it again in Edit › Station."));
+    facts.push(el("span", { class: "warn" }, "Its playlist isn't there: ", src.where,
+      ". If it's on a drive or network share, connect that; otherwise choose it again in Edit › Station."));
   } else if (src.kind === "file") {
     facts.push(el("span", {}, "Plays one playlist: ", el("b", {}, src.where)));
   } else {
@@ -167,9 +168,12 @@ function sourceFacts(src) {
   }
   const m = src.music;
   if (m && m.places.length) {
+    // Two places named (no hovering needed, as on a phone), and how many more.
     const where = m.places.map((pl) => `${pl.folder} (${pl.count} song${pl.count === 1 ? "" : "s"})`).join("\n");
-    facts.push(el("span", { title: where }, "Its music is in ", el("b", {}, m.places[0].folder),
-      m.places.length + m.more > 1 ? ` and ${m.places.length + m.more - 1} more place${m.places.length + m.more === 2 ? "" : "s"}` : ""));
+    const named = m.places.slice(0, 2), more = m.places.length - named.length + m.more;
+    facts.push(el("span", { title: where }, "Its music is in ", el("b", {}, named[0].folder),
+      named[1] ? [more ? ", " : " and ", el("b", {}, named[1].folder)] : "",
+      more ? ` and ${more} more place${more === 1 ? "" : "s"}` : ""));
   }
   return el("div", { class: "facts source" }, facts);
 }
