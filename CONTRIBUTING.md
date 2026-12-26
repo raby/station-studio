@@ -193,7 +193,7 @@ Each app has its own version and release:
 
 | App | Version in | Released by |
 |---|---|---|
-| Station Studio (PyPI) | `pyproject.toml` | pushing a `v<version>` tag (below) |
+| Station Studio (PyPI) | `pyproject.toml` | `make release-tag` once the release PR has merged: a `v<version>` tag (below) |
 | Station Studio (Mac and Windows apps) | `pyproject.toml`, `station_studio/__init__.py` | Actions → **Publish Station Studio app** → Run workflow on main: tests, a draft `studio-v<version>` release, the downloads, then the release published |
 | Station Player | `player/pyproject.toml` | Actions → **Publish Station Player** (`player-v<version>`, and PyPI) |
 | Station Server | `server/pyproject.toml` | Actions → **Publish Station Server** (`server-v<version>`) |
@@ -265,14 +265,23 @@ make wheel-smoke                      # wheel installs + serves OK
 make image-smoke                      # docker image installs + serves OK
 .venv/bin/python -m pytest -q         # full backend suite
 
-# 2. Bump version (single source of truth: pyproject.toml).
-$EDITOR pyproject.toml                # version = "0.2.0"
-git commit -am "Release v0.2.0"
+# 2. A release PR: the versions (pyproject.toml and
+#    station_studio/__init__.py; the other apps' and appkit's if they
+#    release too), each changelog's dated section, `uv lock`. Merge it.
 
-# 3. Tag + push — the workflow does the rest.
-git tag v0.2.0
-git push origin main v0.2.0
+# 3. Tag main — the workflow does the rest.
+make release-tag                      # or VERSION=0.2.0 to check it's that one
 ```
+
+`make release-tag` (`scripts/release_tag.py`) tags main as GitHub has
+it, not what's checked out: it fetches, and tags only when main's
+`pyproject.toml`, `station_studio/__init__.py` and a dated
+`CHANGELOG.md` section agree on a version that isn't tagged yet. A tag
+pushed before its release PR has merged would name the last release's
+commit (v1.22.0 and v1.23.0 both were); this says "merge the release PR
+first" instead. It pushes the tag, then says what to run next (the
+Mac and Windows apps, and Station Server's and Player's releases).
+`DRY_RUN=1` says what it would tag.
 
 The publish.yml workflow asserts `tag-version == pyproject-version`
 before building (catches "tagged but forgot to bump pyproject"),

@@ -1,7 +1,8 @@
 # §16.13.t1 — PyPI publish workflow.
 #
-# Trigger: a semver-shaped tag (`v0.1.0`, `v1.2.3`) — pushed via
-# `git tag v0.1.0 && git push origin v0.1.0`. Also dispatchable
+# Trigger: a semver-shaped tag (`v0.1.0`, `v1.2.3`) — pushed by
+# `make release-tag` once the release PR has merged (it checks main has
+# that version first; scripts/release_tag.py). Also dispatchable
 # manually (`workflow_dispatch`): a test-pypi-only rehearsal, or with
 # "Also publish to pypi.org" ticked, a real release of pyproject's version.
 #
@@ -159,7 +160,7 @@ jobs:
             echo "ERROR: tag $GITHUB_REF (v$TAG_VERSION) does not match pyproject.toml [project].version ($PYPROJECT_VERSION)." >&2
             echo "Bump pyproject.toml's [project].version before tagging, or, if main has it," >&2
             echo "the tag is on an older commit ($GITHUB_SHA): pull main, move the tag there" >&2
-            echo "(git tag -d v$TAG_VERSION && git push origin :refs/tags/v$TAG_VERSION), tag again, push." >&2
+            echo "(git tag -d v$TAG_VERSION && git push origin :refs/tags/v$TAG_VERSION), then make release-tag." >&2
             exit 1
           fi
           echo "Versions match: v$TAG_VERSION"
