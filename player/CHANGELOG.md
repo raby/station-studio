@@ -9,10 +9,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ### Changed
 
-- Ambient mode's trees are softer: the Stream scene's woods are rows of
-  rounded treetops, three deep, and the Night scene's pines are firs with
-  drooping tiers, where both were rows of sharp triangles that looked
-  more like jagged mountains.
+- Ambient mode's trees are firs now: the Stream scene's woods, three
+  rows deep, and the Night scene's pines have drooping tiers and soft
+  points, where both were rows of sharp triangles that looked more like
+  jagged mountains.
 
 ## [0.33.0] - 2026-12-18
 
