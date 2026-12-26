@@ -27,7 +27,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-from station_appkit import App, macmove, updates
+from station_appkit import App, macmove, startfail, updates
 
 logger = logging.getLogger(__name__)
 
@@ -189,6 +189,9 @@ def windows_setup_command(setup: Path, log: Path) -> list[str]:
 def detached(cmd: list[str], env: dict | None = None, **kwargs) -> None:
     """Start `cmd` on its own, to outlive this process."""
     env = {**os.environ, **(env or {})}
+    # Nobody waits for what's started here to say why it couldn't start
+    # (startfail): it says so itself.
+    env.pop(startfail.WAITED_ON, None)
     if bundled():
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # the new app starts afresh
     flags = {}

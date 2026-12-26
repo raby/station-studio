@@ -167,7 +167,7 @@ def test_the_mac_app_says_why_its_helper_stopped_at_once(monkeypatch, tmp_path, 
 
     def popen(cmd, **kw):
         assert not (home / startfail.FILE).exists()  # cleared before the helper starts
-        assert kw["env"][desktop.CHILD_ENV] == "1"
+        assert kw["env"][desktop.CHILD_ENV] == "1" and kw["env"][startfail.WAITED_ON] == "1"
         startfail.note(home, "Something went wrong as it started: config.json isn't valid JSON")
         return _StoppedHelper()
 
@@ -197,11 +197,37 @@ def test_a_port_in_use_is_said_by_the_app_and_noted_by_its_helper(monkeypatch, t
     monkeypatch.delenv(desktop.CHILD_ENV, raising=False)
     assert cli.main(["app", "--no-window", "--port", "8799"]) == 1
     assert dialogs[0][1].startswith("Something else is using port 8799, which Station Server needs (in use).")
-    # Its helper (the Mac app's) leaves the same for the app instead.
+    # Its helper (the Mac app's), which the app waits for, leaves the same for the app instead.
+    from station_appkit import startfail
     dialogs.clear()
     monkeypatch.setenv(desktop.CHILD_ENV, "1")
+    monkeypatch.setattr(startfail, "_waited_on", True)
     assert cli.main(["app", "--no-window", "--port", "8799"]) == 1
     assert dialogs == [] and "port 8799" in (home / "start-failed.txt").read_text()
+
+
+def test_started_at_login_it_says_why_itself_and_once_an_hour(monkeypatch, tmp_path, dialogs):
+    """Started at login (no window, nobody waiting), it says why itself. On
+    a Mac, start at login tries again every 30 seconds: the same reason is
+    said once, then only logged, for an hour."""
+    from station_appkit import startfail
+    from station_server import desktop
+    home = tmp_path / "home"
+    monkeypatch.setenv("STATION_SERVER_HOME", str(home))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(cli, "_log_to_file", lambda home: None)
+    monkeypatch.setattr(cli, "_replace_older", lambda port, url: None)
+    monkeypatch.setattr(desktop.Login, "refresh", lambda self: False)
+    monkeypatch.setattr(cli, "_running", lambda port: False)
+    import station_server.web as web
+    monkeypatch.setattr(web, "make_server", lambda app, port: (_ for _ in ()).throw(OSError("in use")))
+    monkeypatch.setenv(desktop.CHILD_ENV, "1")
+    monkeypatch.setattr(startfail, "_waited_on", False)
+    for _ in range(3):  # tried again, and again
+        assert cli.main(["app", "--no-window", "--port", "8799"]) == 1
+    assert len(dialogs) == 1 and dialogs[0][1].startswith("Something else is using port 8799")
+    assert not (home / "start-failed.txt").exists()
 
 
 def test_anything_unexpected_at_start_is_said_in_the_app_and_raised_in_a_terminal(monkeypatch, tmp_path, dialogs):
