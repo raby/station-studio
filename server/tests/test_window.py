@@ -47,7 +47,7 @@ def _mac_app(monkeypatch, tmp_path, open_window=True):
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(desktop, "app_executable", lambda: tmp_path / "station-server-helper")
     monkeypatch.setattr(cli, "_log_to_file", lambda home: None)
-    monkeypatch.setattr(cli, "_hand_over", lambda port, url: 0)
+    monkeypatch.setattr(cli, "_hand_over", lambda port, url, home: 0)
     monkeypatch.setattr(cli, "_offer_move", lambda port, url: False)  # in Applications
     shown, tabs = [], []
     monkeypatch.setattr(cli, "_own_mac_window", lambda url: shown.append(url) or 0)
@@ -60,12 +60,12 @@ def test_mac_app_moving_to_applications_leaves_it_to_the_moved_one(monkeypatch, 
     shown, tabs = _mac_app(monkeypatch, tmp_path)
     offered = []
     monkeypatch.setattr(cli, "_offer_move", lambda port, url: offered.append(url) or True)
-    monkeypatch.setattr(cli, "_hand_over", lambda port, url: pytest.fail("it's moving"))
+    monkeypatch.setattr(cli, "_hand_over", lambda port, url, home: pytest.fail("it's moving"))
     assert cli.main(["app", "--port", "8799"]) == 0
     assert offered == ["http://127.0.0.1:8799/"] and shown == [] and tabs == []
     # Started at login (no window): nobody to ask.
     offered.clear()
-    monkeypatch.setattr(cli, "_hand_over", lambda port, url: 0)
+    monkeypatch.setattr(cli, "_hand_over", lambda port, url, home: 0)
     assert cli.main(["app", "--no-window", "--port", "8799"]) == 0
     assert offered == []
 
@@ -134,3 +134,88 @@ def test_the_mac_window_opens_in_the_appearance_last_saved(tmp_path):
     for junk in ('{"appearance": "neon"}', '[]', "not json", "{}"):
         (tmp_path / "config.json").write_text(junk)
         assert cli._saved_appearance(tmp_path) is None, junk
+
+
+# ---------- when it can't start, it says why (item 37) ----------
+
+
+@pytest.fixture
+def dialogs(monkeypatch):
+    """What the downloaded app's "couldn't start" dialogs said."""
+    from station_appkit import startfail
+    shown = []
+    monkeypatch.setattr(startfail, "_dialog", lambda title, detail: shown.append((title, detail)))
+    return shown
+
+
+class _StoppedHelper:
+    def poll(self):
+        return 1
+
+
+def test_the_mac_app_says_why_its_helper_stopped_at_once(monkeypatch, tmp_path, dialogs):
+    import subprocess
+    import time
+    from station_appkit import startfail
+    from station_server import desktop
+    home = tmp_path / "home"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(desktop, "app_executable", lambda: tmp_path / "station-server-helper")
+    monkeypatch.setattr(cli, "_running", lambda port: False)
+    (home).mkdir()
+    (home / startfail.FILE).write_text("left by an earlier start")
+
+    def popen(cmd, **kw):
+        assert not (home / startfail.FILE).exists()  # cleared before the helper starts
+        assert kw["env"][desktop.CHILD_ENV] == "1"
+        startfail.note(home, "Something went wrong as it started: config.json isn't valid JSON")
+        return _StoppedHelper()
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    started = time.monotonic()
+    assert cli._hand_over(8799, "http://127.0.0.1:8799/", home) == 1
+    assert time.monotonic() - started < 5
+    assert dialogs == [("Station Server couldn't start",
+                        "Something went wrong as it started: config.json isn't valid JSON\n\n"
+                        f"More in its log: {home / 'station-server.log'}")]
+
+
+def test_a_port_in_use_is_said_by_the_app_and_noted_by_its_helper(monkeypatch, tmp_path, dialogs):
+    from station_server import desktop
+    home = tmp_path / "home"
+    monkeypatch.setenv("STATION_SERVER_HOME", str(home))
+    # A downloaded app that runs Station Server itself (as on Windows; any
+    # but the Mac, whose app hands over to its helper).
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(cli, "_log_to_file", lambda home: None)
+    monkeypatch.setattr(cli, "_replace_older", lambda port, url: None)
+    monkeypatch.setattr(desktop.Login, "refresh", lambda self: False)
+    monkeypatch.setattr(cli, "_running", lambda port: False)
+    import station_server.web as web
+    monkeypatch.setattr(web, "make_server", lambda app, port: (_ for _ in ()).throw(OSError("in use")))
+    monkeypatch.delenv(desktop.CHILD_ENV, raising=False)
+    assert cli.main(["app", "--no-window", "--port", "8799"]) == 1
+    assert dialogs[0][1].startswith("Something else is using port 8799, which Station Server needs (in use).")
+    # Its helper (the Mac app's) leaves the same for the app instead.
+    dialogs.clear()
+    monkeypatch.setenv(desktop.CHILD_ENV, "1")
+    assert cli.main(["app", "--no-window", "--port", "8799"]) == 1
+    assert dialogs == [] and "port 8799" in (home / "start-failed.txt").read_text()
+
+
+def test_anything_unexpected_at_start_is_said_in_the_app_and_raised_in_a_terminal(monkeypatch, tmp_path, dialogs):
+    monkeypatch.setenv("STATION_SERVER_HOME", str(tmp_path / "home"))
+
+    def broken(args):
+        raise ValueError("bad state")
+
+    monkeypatch.setattr(cli, "_app", broken)
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    with pytest.raises(ValueError):
+        cli.main(["app"])
+    assert dialogs == []
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert cli.main(["app"]) == 1
+    assert dialogs[0][1].startswith("Something went wrong as it started: bad state")

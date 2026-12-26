@@ -130,7 +130,8 @@ browser asks once whether to let it open Station Player; tick "Always
 allow"). On Linux, start the player from its menu entry instead.
 
 When started from a shortcut there's no terminal, so messages go to
-`~/.station-player/station-player.log`.
+`~/.station-player/station-player.log`. If the app can't start (its port
+taken by something else, say), it says why in a dialog that names the log.
 
 From a checkout, for development:
 

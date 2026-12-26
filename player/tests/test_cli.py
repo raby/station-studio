@@ -524,3 +524,82 @@ def test_the_mac_window_opens_in_the_appearance_last_saved(tmp_path):
     for junk in ('{"prefs": {"appearance": "neon"}}', '{"prefs": []}', '[]', "not json", '{"prefs": {}}'):
         (tmp_path / "config.json").write_text(junk)
         assert cli._saved_appearance(tmp_path) is None, junk
+
+
+# ---------- when it can't start, it says why (item 37) ----------
+
+
+@pytest.fixture
+def dialogs(monkeypatch):
+    """What the downloaded app's "couldn't start" dialogs said."""
+    from station_appkit import startfail
+    shown = []
+    monkeypatch.setattr(startfail, "_dialog", lambda title, detail: shown.append((title, detail)))
+    return shown
+
+
+class _StoppedHelper:
+    def poll(self):
+        return 1
+
+
+def test_the_opened_app_says_why_its_helper_stopped_at_once(monkeypatch, tmp_path, dialogs):
+    """The helper (the Mac app's, or on Windows the one a shortcut starts)
+    notes why it stopped; the app that started it says so straight away."""
+    home = tmp_path / "player-home"
+    home.mkdir()
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(cli, "_running_instance", lambda url: False)
+
+    def popen(cmd, **kw):
+        from station_appkit import startfail
+        assert kw["env"][cli._CHILD_ENV] == "1"
+        startfail.note(home, "Something else is using port 8765, which Station Player needs.")
+        return _StoppedHelper()
+
+    monkeypatch.setattr(cli.subprocess, "Popen", popen)
+    started = time.monotonic()
+    assert cli._start_detached(8765, [], "http://127.0.0.1:8765/") is False
+    assert time.monotonic() - started < 5
+    assert dialogs == [("Station Player couldn't start",
+                        "Something else is using port 8765, which Station Player needs.\n\n"
+                        f"More in its log: {home / 'station-player.log'}")]
+
+
+def test_a_helper_whose_port_is_taken_leaves_why_for_its_opener(monkeypatch, tmp_path, dialogs):
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+    monkeypatch.setenv(cli._CHILD_ENV, "1")
+    monkeypatch.setattr(cli, "_log_to_file", lambda: None)
+    monkeypatch.setattr(cli, "_running_instance", lambda url: False)
+    monkeypatch.setattr(cli, "_wait_for_instance", lambda url, s: False)
+    monkeypatch.setattr(cli, "make_server", lambda app, port: (_ for _ in ()).throw(OSError("in use")))
+    assert cli.main(["--app", "--no-browser"]) == 1
+    assert dialogs == []
+    assert "port 8765" in (tmp_path / "player-home" / "start-failed.txt").read_text()
+
+
+def test_the_app_says_when_its_port_is_taken(monkeypatch, tmp_path, dialogs):
+    """Run in its own process (on Windows, started with no window), the
+    app says so itself."""
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+    monkeypatch.delenv(cli._CHILD_ENV, raising=False)
+    monkeypatch.setattr(cli, "_log_to_file", lambda: None)
+    monkeypatch.setattr(cli, "_running_instance", lambda url: False)
+    monkeypatch.setattr(cli, "_wait_for_instance", lambda url, s: False)
+    monkeypatch.setattr(cli, "make_server", lambda app, port: (_ for _ in ()).throw(OSError("in use")))
+    assert cli.main(["--no-browser"]) == 1
+    assert dialogs[0][1].startswith("Something else is using port 8765, which Station Player needs (in use).")
+
+
+def test_anything_unexpected_at_start_is_said_in_the_app_and_raised_in_a_terminal(monkeypatch, dialogs):
+    def broken(argv):
+        raise ValueError("bad state")
+
+    monkeypatch.setattr(cli, "_main", broken)
+    monkeypatch.setattr(cli.sys, "frozen", False, raising=False)
+    with pytest.raises(ValueError):
+        cli.main([])
+    assert dialogs == []
+    monkeypatch.setattr(cli.sys, "frozen", True, raising=False)
+    assert cli.main([]) == 1
+    assert dialogs[0][1].startswith("Something went wrong as it started: bad state")

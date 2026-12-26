@@ -236,7 +236,8 @@ Rebirth Radio to `shoutcast://…:8002`, say, from one PC.
 
 Settings, passwords, play logs and the log file `station-server.log` are kept in `~/.station-server`
 (`$STATION_SERVER_HOME` to change it); the settings file is readable by
-you only. `station-server app --port N` uses another port than 8770.
+you only. If the app can't start (its port taken by something else, say),
+it says why in a dialog that names the log. `station-server app --port N` uses another port than 8770.
 
 ## Weeks from Station Studio
 

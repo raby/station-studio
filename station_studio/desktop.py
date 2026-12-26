@@ -29,7 +29,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from station_appkit import macmove
+from station_appkit import macmove, startfail
 from station_appkit.applog import log_to_file
 from station_appkit.window import file_manager, reveal
 
@@ -193,11 +193,32 @@ def _offer_move(base: str) -> bool:
     return macmove.offer(APP, mac_app_bundle(), quit_running=lambda: running_instance(base) and quit_instance(base))
 
 
-def _start_mac_helper(port: int) -> None:
+def _helper() -> bool:
+    """The Mac app's helper, which runs Station Studio for the app: the
+    app that started it says why, if it couldn't start."""
+    return selfupdate.bundled() and sys.platform == "darwin" and Path(sys.executable).name == selfupdate.MAC_HELPER
+
+
+def _couldnt_start(reason: str) -> int:
+    """Say why Station Studio can't start (in a dialog in the downloaded
+    app; a helper leaves it for the app that started it). Returns 1."""
+    home = get_home()
+    return startfail.fail(home, "Station Studio", reason, home / "station-studio.log", helper=_helper())
+
+
+def _start_mac_helper(port: int, base: str) -> int:
+    """Start the helper and wait for Station Studio to answer: 0 once it
+    does, 1 (having said why) if it stops first or doesn't in time."""
     helper = Path(sys.executable).with_name(selfupdate.MAC_HELPER)
-    subprocess.Popen([str(helper), "--no-browser", "--port", str(port)],
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=True, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+    startfail.clear(get_home())
+    proc = subprocess.Popen([str(helper), "--no-browser", "--port", str(port)],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+    # Generous: the first start of a newly downloaded app is slow while
+    # macOS checks it, more so on older Macs.
+    if startfail.wait_for_helper(lambda: running_instance(base) is not None, proc, 90):
+        return 0
+    return _couldnt_start(startfail.why_not(get_home(), proc, "90 seconds"))
 
 
 class DesktopState:
@@ -394,12 +415,18 @@ def attach_routes(app, desk: DesktopState) -> None:
 
 
 def serve(port: int, show: bool) -> int:
-    from station_studio.bootstrap import bootstrap
+    from station_studio.bootstrap import CopyBeforeUpdateError, bootstrap
 
     # bootstrap() also points exports at the data folder's exports/, not
     # wherever the app happened to start ("/" on a Mac, the install folder
     # on Windows).
-    home = bootstrap(echo=logger.info).home
+    try:
+        home = bootstrap(echo=logger.info).home
+    except CopyBeforeUpdateError as exc:  # says what to do itself
+        return _couldnt_start(str(exc))
+    except Exception as exc:
+        logger.exception("Couldn't get Station Studio's data ready")
+        return _couldnt_start(f"It couldn't get its data ready to use: {exc}")
     os.chdir(home)
 
     import uvicorn
@@ -441,7 +468,10 @@ def serve(port: int, show: bool) -> int:
     except KeyboardInterrupt:
         pass
     except SystemExit as exc:  # uvicorn exits when it can't listen
-        return int(exc.code or 0)
+        if exc.code:
+            return _couldnt_start(f"It couldn't take port {port}: something else may be using it. Quit "
+                                  "whatever that is (or restart the computer), then open Station Studio again.")
+        return 0
     return 0
 
 
@@ -487,13 +517,8 @@ def main(argv: list[str] | None = None) -> int:
     if _mac_app_itself() and show and own_window():
         # The Mac app is Station Studio's window: Station Studio runs in
         # its helper (started now if need be), and this shows it until Quit.
-        if state is None:
-            _start_mac_helper(args.port)
-            # Generous: the first start of a newly downloaded app is slow
-            # while macOS checks it, more so on older Macs.
-            if not wait_for(base, 90):
-                logger.error("Station Studio did not start; see the log above")
-                return 1
+        if state is None and _start_mac_helper(args.port, base):
+            return 1
         return _own_mac_window(base)
 
     if state:
@@ -505,11 +530,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if _mac_app_itself():
-        _start_mac_helper(args.port)
-        # Generous: the first start of a newly downloaded app is slow
-        # while macOS checks it, more so on older Macs.
-        if not wait_for(base, 90):
-            logger.error("Station Studio did not start; see the log above")
+        if _start_mac_helper(args.port, base):
             return 1
         if show:
             open_browser(base)
@@ -521,22 +542,22 @@ def main(argv: list[str] | None = None) -> int:
             if show:
                 open_browser(base)
             return 0
-        msg = f"Something else is using port {args.port}, so Station Studio can't start."
-        logger.error(msg)
-        print(msg, file=sys.stderr)
-        return 1
+        return _couldnt_start(f"Something else is using port {args.port}, which Station Studio needs. Quit "
+                              "whatever that is (or restart the computer), then open Station Studio again.")
 
     return serve(args.port, show)
 
 
 def run(argv: list[str] | None = None) -> int:
-    """main(), with anything unexpected written to the log: the
-    downloaded app has no terminal to show it in."""
+    """main(), with anything unexpected written to the log and, in the
+    downloaded app (which has no terminal), said in a dialog."""
     try:
         return main(argv)
-    except Exception:
+    except Exception as exc:
         logger.exception("Station Studio stopped with an error")
-        raise
+        if not selfupdate.bundled():
+            raise
+        return _couldnt_start(startfail.unexpected(exc))
 
 
 if __name__ == "__main__":
