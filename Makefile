@@ -16,7 +16,8 @@
         refresh-port-fixture refresh-port-everything refresh-classics-fixture \
         generate-user-playlists \
         derive-sidecar \
-        docs-serve docs-build docs-openapi docs-cli
+        docs-serve docs-build docs-openapi docs-cli \
+        release-tag
 
 PY := .venv/bin/python
 ALEMBIC := .venv/bin/alembic
@@ -744,3 +745,11 @@ docs-build: docs-openapi docs-cli
 	@test -f docs/reference/cli.md || \
 		(echo "docs-build: docs/reference/cli.md missing — run 'make docs-cli' first" && exit 1)
 	$(PY) -m mkdocs build --strict
+
+# Tag a Station Studio release once its release PR has merged: the
+# version in main's pyproject.toml (as GitHub has it), checked against
+# station_studio/__init__.py and CHANGELOG.md and not tagged already,
+# then pushed, which publishes it to PyPI. VERSION=1.34.0 checks it's
+# the one you expect; DRY_RUN=1 tags nothing. See CONTRIBUTING, "Releases".
+release-tag:
+	@$(PY) scripts/release_tag.py $(if $(VERSION),--version $(VERSION)) $(if $(DRY_RUN),--dry-run)
