@@ -26,11 +26,13 @@ def isolated_home(
     monkeypatch.setenv("STATION_STUDIO_HOME", str(home))
     monkeypatch.delenv("STATION_STUDIO_DB_URL", raising=False)
     monkeypatch.delenv("STATION_STUDIO_STATIONS_DIR", raising=False)
+    monkeypatch.delenv("STATION_STUDIO_EXPORT_DIR", raising=False)
     yield home
     # bootstrap() set these via os.environ.setdefault — monkeypatch
     # didn't track them, so clean explicitly.
     os.environ.pop("STATION_STUDIO_DB_URL", None)
     os.environ.pop("STATION_STUDIO_STATIONS_DIR", None)
+    os.environ.pop("STATION_STUDIO_EXPORT_DIR", None)
 
 
 def test_bootstrap_creates_app_home_and_subdirs(isolated_home: Path) -> None:
@@ -56,6 +58,19 @@ def test_bootstrap_sets_env_vars_for_downstream(isolated_home: Path) -> None:
     assert os.environ["STATION_STUDIO_STATIONS_DIR"] == str(
         isolated_home / "stations"
     )
+    # Exports too: the app-home's exports/, however Studio was started
+    # (serve, Docker, the downloaded app), not an `out` folder wherever.
+    assert os.environ["STATION_STUDIO_EXPORT_DIR"] == str(isolated_home / "exports")
+
+
+def test_bootstrap_leaves_an_export_folder_already_given(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """STATION_STUDIO_EXPORT_DIR set before bootstrap (a test, a deploy)
+    stays as it was, as the database and stations ones do."""
+    monkeypatch.setenv("STATION_STUDIO_EXPORT_DIR", str(tmp_path / "mine"))
+    bootstrap()
+    assert os.environ["STATION_STUDIO_EXPORT_DIR"] == str(tmp_path / "mine")
 
 
 def test_bootstrap_runs_alembic_migrations(isolated_home: Path) -> None:

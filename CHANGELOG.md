@@ -6,6 +6,16 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Run from pip (`station-studio serve`, and the other commands) or in
+  Docker, Station Studio saves exports in its data folder's `exports/`,
+  as the downloaded app does, where Station Player and Station Server
+  find them. It used to make an `out` folder in whichever folder it was
+  started from (in Docker, outside the data volume, so they were lost
+  with the container). Exports saved there before stay where they are:
+  `serve` says where, when it's started from that folder.
+
 ## [1.33.0] - 2026-12-18
 
 Settings starts with General, as in Station Player and Station Server.

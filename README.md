@@ -177,7 +177,8 @@ change it, so keep it to a network you trust.
 need Node installed separately at *runtime*, only at build time. On
 first run the CLI creates `~/.station-studio/` (override with
 `$STATION_STUDIO_HOME`), copies the example stations, and runs
-Alembic.
+Alembic. Exports go in its `exports/` folder, where Station Player and
+Station Server find them, whichever folder you run it from.
 
 Once the first tagged release ships, this becomes:
 
