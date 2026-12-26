@@ -442,6 +442,36 @@ def test_ambient_shooting_stars_and_easter_eggs(page):
     assert 6 <= got["star"] <= 20
 
 
+def test_ambient_streams_woods_have_rounded_tops(page):
+    """The Stream scene's trees are rounded crowns, not spikes that read as
+    jagged mountains: at every peak of the treeline against the sky, the
+    edge falls away gently (a triangle's falls ~18px in 6px either side)."""
+    for width, height in [(1200, 750), (600, 900), (2200, 700)]:
+        worst = page.evaluate("""([w, h]) => {
+          const cv = document.createElement("canvas");
+          cv.width = w; cv.height = h;
+          const g = cv.getContext("2d");
+          AMB.things = []; AMB.moments = { egg: { at: 1e9, seed: 0.5 } }; AMB.last = 50;
+          drawStream(g, w, h, 50, 1);
+          const px = g.getImageData(0, 0, w, h).data;
+          // The first tree pixel down each column: the sky is pale (red
+          // above 180 below its top fifth), the woods greener and darker.
+          const line = [];
+          for (let x = 0; x < w; x++) {
+            let y = Math.round(h * 0.2);
+            while (y < h * 0.6) { const i = (y * w + x) * 4; if (px[i] < 180 && px[i + 1] > px[i]) break; y++; }
+            line.push(y);
+          }
+          let worst = 0;
+          for (let x = 6; x < w - 6; x++) {
+            const peak = line[x] <= line[x - 1] && line[x] <= line[x + 1];
+            if (peak) worst = Math.max(worst, Math.min(line[x - 6], line[x + 6]) - line[x]);
+          }
+          return worst;
+        }""", [width, height])
+        assert worst <= 4, (width, height, worst)
+
+
 def test_ambient_plays_a_recording_when_there_is_one(page, tmp_path):
     # A recording for Rain, as the app would ship it in static/ambient/.
     rec = tone(tmp_path / "rain.wav", 2.0, 0.3, 300).read_bytes()

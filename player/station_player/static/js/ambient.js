@@ -899,19 +899,23 @@ function drawStream(g, w, h, t, dpr) {
   sky.addColorStop(1, "#e7dfb6");
   g.fillStyle = sky;
   g.fillRect(0, 0, w, h);
-  // Two rows of trees, the far one paler.
-  for (const [color, base, tall, n, seed] of [["#6f9a7f", 0.5, 0.22, 26, 1], ["#3f6b52", 0.58, 0.3, 18, 50]]) {
-    g.fillStyle = color;
-    g.fillRect(0, h * base, w, h * 0.2);
-    for (let i = 0; i < n; i++) {
-      const x = (i + steady(i + seed) * 0.8) / n * w;
-      const th = h * tall * (0.6 + steady(i + seed + 7) * 0.4);
-      const tw = th * 0.32;
-      g.beginPath();
-      g.moveTo(x - tw, h * base + 2);
-      g.lineTo(x, h * base - th);
-      g.lineTo(x + tw, h * base + 2);
-      g.fill();
+  // Three rows of woods, paler the further they are: round, overlapping
+  // crowns, each row lit a little along its top. Sized by the window's
+  // shorter side, so a tall narrow window has trees, not domes.
+  const size = Math.min(w, h);
+  for (const [color, lit, base, tall, n, seed] of [
+    ["#88ad95", "#9dbea6", 0.47, 0.13, 30, 1],
+    ["#6f9a7f", "#84ad92", 0.53, 0.18, 24, 20],
+    ["#3f6b52", "#52805f", 0.59, 0.24, 18, 50],
+  ]) {
+    for (const [fill, dx, dy] of [[lit, -0.07, -0.07], [color, 0, 0]]) {
+      g.fillStyle = fill;
+      g.fillRect(0, h * base, w, h * 0.2);
+      for (let i = 0; i < n; i++) {
+        const x = (i + steady(i + seed) * 0.8) / n * w;
+        const th = size * tall * (0.6 + steady(i + seed + 7) * 0.4);
+        crown(g, x + th * dx * 0.5, h * base + th * dy * 0.5, th);
+      }
     }
   }
   g.fillStyle = "#2f5a3f";
@@ -971,6 +975,36 @@ function drawStream(g, w, h, t, dpr) {
     g.moveTo(x, h);
     g.quadraticCurveTo(x, h - tall / 2, x + Math.sin(t * 0.9 + i) * 10 * dpr + 6 * dpr, h - tall);
     g.stroke();
+  }
+}
+
+// A broadleaf tree's crown, `th` tall from `base`: one round top and two
+// lower shoulders, reaching down to the ground so the woods read as one.
+function crown(g, x, base, th) {
+  const r = th * 0.55;
+  g.beginPath();
+  g.arc(x, base - th + r, r, 0, Math.PI * 2);
+  g.moveTo(x - r * 0.65 + r * 0.75, base - th + r * 1.5);
+  g.arc(x - r * 0.65, base - th + r * 1.5, r * 0.75, 0, Math.PI * 2);
+  g.moveTo(x + r * 0.65 + r * 0.75, base - th + r * 1.5);
+  g.arc(x + r * 0.65, base - th + r * 1.5, r * 0.75, 0, Math.PI * 2);
+  g.fill();
+}
+
+// A fir, `th` tall from (x, y): three drooping tiers, narrowing upward,
+// with soft points (in place of one sharp triangle).
+function fir(g, x, y, th) {
+  for (let k = 0; k < 3; k++) {
+    const bottom = y - th * k * 0.28;
+    const top = k === 2 ? y - th : bottom - th * 0.46;
+    const half = th * 0.22 * (1 - k * 0.24);
+    g.beginPath();
+    g.moveTo(x - half, bottom);
+    g.quadraticCurveTo(x - half * 0.3, bottom - (bottom - top) * 0.45, x - half * 0.06, top + half * 0.08);
+    g.quadraticCurveTo(x, top - half * 0.04, x + half * 0.06, top + half * 0.08);
+    g.quadraticCurveTo(x + half * 0.3, bottom - (bottom - top) * 0.45, x + half, bottom);
+    g.quadraticCurveTo(x, bottom + half * 0.18, x - half, bottom);
+    g.fill();
   }
 }
 
@@ -1052,12 +1086,7 @@ function drawNight(g, w, h, t, dpr) {
   for (let i = 0; i < 34; i++) {
     const x = (i + steady(i) * 0.9) / 34 * w;
     const th = h * (0.08 + steady(i + 40) * 0.12);
-    const y = ridge(x) + 4;
-    g.beginPath();
-    g.moveTo(x - th * 0.22, y);
-    g.lineTo(x, y - th);
-    g.lineTo(x + th * 0.22, y);
-    g.fill();
+    fir(g, x, ridge(x) + 4, th);
   }
   owl(g, w, h, t, dpr, ridge);
   for (const f of AMB.things) {

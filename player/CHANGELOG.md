@@ -7,6 +7,13 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Changed
+
+- Ambient mode's trees are softer: the Stream scene's woods are rows of
+  rounded treetops, three deep, and the Night scene's pines are firs with
+  drooping tiers, where both were rows of sharp triangles that looked
+  more like jagged mountains.
+
 ## [0.33.0] - 2026-12-18
 
 A shooting star and a small surprise in every ambient scene, Settings opening on General, and help for station makers.
