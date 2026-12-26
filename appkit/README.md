@@ -32,6 +32,11 @@ Player and Station Server share as desktop apps, so each is written once:
   words: Station Server's alerts and Station Studio's scheduled weeks.
 - **The log file** (`station_appkit.applog`): beside the app's data, kept
   to a few megabytes.
+- **Saying why it couldn't start** (`station_appkit.startfail`): the
+  downloaded app has no terminal, so when it can't start it says why in
+  a dialog naming its log (or on stderr from a terminal). A helper the
+  app started leaves why for the app to say, which it does as soon as
+  the helper stops.
 
 Each app describes itself once (`station_appkit.App`: its name, release
 tag, port and so on) and passes that in. Standard library only.
