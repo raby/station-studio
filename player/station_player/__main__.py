@@ -13,6 +13,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from station_appkit import startfail
+
 from station_player import __version__, updates
 from station_player.config import PREF_CHOICES, ConfigStore, get_home
 from station_player.window import mac_app_bundle, open_ui
@@ -189,24 +191,34 @@ def _misplaced() -> bool:
     return bundled() and sys.platform == "darwin" and cannot_update_here(sys.executable)
 
 
+def _couldnt_start(reason: str) -> int:
+    """Say why Station Player can't start (in a dialog in the downloaded
+    app); a helper leaves it for the app that started it. Returns 1."""
+    home = get_home()
+    return startfail.fail(home, "Station Player", reason, home / "station-player.log",
+                          helper=bool(os.environ.get(_CHILD_ENV)))
+
+
 def _start_detached(port: int, sources: list[str], url: str, station: str | None = None) -> bool:
     me = [str(app_executable())] if bundled() else [sys.executable, "-P", "-m", "station_player"]
     cmd = [*me, "--app", "--no-browser",
            "--port", str(port), *(["--station", station] if station else []), *sources]
+    startfail.clear(get_home())
     try:
-        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True,
-                         # PYINSTALLER_RESET_ENVIRONMENT: the downloaded app's helper
-                         # starts afresh, not as part of the app that started it.
-                         env={**os.environ, _CHILD_ENV: "1", **({"PYINSTALLER_RESET_ENVIRONMENT": "1"} if bundled() else {})})
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True,
+                                # PYINSTALLER_RESET_ENVIRONMENT: the downloaded app's helper
+                                # starts afresh, not as part of the app that started it.
+                                env={**os.environ, _CHILD_ENV: "1",
+                                     **({"PYINSTALLER_RESET_ENVIRONMENT": "1"} if bundled() else {})})
     except OSError as exc:
-        logging.error("Could not start Station Player: %s", exc)
+        _couldnt_start(f"It couldn't start its helper: {exc}")
         return False
     # Generous: the first start of a newly downloaded app is slow while
-    # macOS checks it, more so on older Macs.
-    if _wait_for_instance(url, 60):
+    # macOS checks it, more so on older Macs. Said at once if it stops.
+    if startfail.wait_for_helper(lambda: _running_instance(url), proc, 60):
         return True
-    logging.error("Station Player did not start; see the messages above")
+    _couldnt_start(startfail.take(get_home()) or "It didn't answer within a minute of starting.")
     return False
 
 
@@ -284,6 +296,18 @@ def _show(url: str, store: ConfigStore | None = None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """_main(), with anything unexpected logged and, in the downloaded app
+    (which has no terminal), said in a dialog."""
+    try:
+        return _main(argv)
+    except Exception as exc:
+        logging.exception("Station Player stopped with an error")
+        if not bundled():
+            raise
+        return _couldnt_start(f"Something went wrong as it started: {exc}")
+
+
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="station-player",
         description="Play station-studio playlists, local music folders and radio streams.",
@@ -433,9 +457,8 @@ def main(argv: list[str] | None = None) -> int:
         # the other copy won the port, so show that one.
         if args.app and _wait_for_instance(url, 5):
             return hand_over(store)
-        print(f"Could not listen on port {args.port}: {exc}", file=sys.stderr)
-        logging.error("Could not listen on port %s: %s", args.port, exc)
-        return 1
+        return _couldnt_start(f"Something else is using port {args.port}, which Station Player needs ({exc}). "
+                              "Quit whatever that is (or restart the computer), then open Station Player again.")
 
     def report_scan() -> None:
         for err in app.library.errors:

@@ -280,7 +280,7 @@ def _mac_app(monkeypatch, tmp_path, running):
     monkeypatch.setattr(desktop, "serve", lambda *a: pytest.fail("the app itself must not serve"))
     windows, helpers = [], []
     monkeypatch.setattr(desktop, "_own_mac_window", lambda base: windows.append(base) or 0)
-    monkeypatch.setattr(desktop, "_start_mac_helper", helpers.append)
+    monkeypatch.setattr(desktop, "_start_mac_helper", lambda port, base: helpers.append(port) or 0)
     monkeypatch.setattr(desktop, "wait_for", lambda base, s: True)
     monkeypatch.setattr(desktop, "_offer_move", lambda base: False)  # in Applications
     return windows, helpers
@@ -583,3 +583,119 @@ def test_the_mac_window_opens_in_the_saved_appearance(monkeypatch, tmp_path):
     appsettings.save(tmp_path, {"appearance": "system"})
     desktop._own_mac_window("http://127.0.0.1:8001/")
     assert got["appearance"] == "system"
+
+
+# ---------- when it can't start, it says why (item 37) ----------
+
+
+@pytest.fixture
+def dialogs(monkeypatch):
+    """What the downloaded app's "couldn't start" dialogs said."""
+    from station_appkit import startfail
+    shown = []
+    monkeypatch.setattr(startfail, "_dialog", lambda title, detail: shown.append((title, detail)))
+    return shown
+
+
+class _StoppedHelper:
+    def poll(self):
+        return 1
+
+
+def test_mac_app_says_why_its_helper_stopped_without_waiting_out_the_minute(monkeypatch, tmp_path, dialogs):
+    """The helper can't start (here, the copy before an update can't be
+    made): it notes why and stops; the app, seeing it stop, says so at once."""
+    _mac_app(monkeypatch, tmp_path, None)
+    monkeypatch.setattr(desktop, "_start_mac_helper", _REAL_START_HELPER)
+    (tmp_path / "start-failed.txt").write_text("left by an earlier start")
+
+    def popen(cmd, **kw):
+        from station_appkit import startfail
+        assert not (tmp_path / "start-failed.txt").exists()  # cleared before the helper starts
+        startfail.note(tmp_path, "Couldn't save a copy of the database before updating it.")
+        return _StoppedHelper()
+
+    monkeypatch.setattr(desktop.subprocess, "Popen", popen)
+    started = time.monotonic()
+    assert desktop.main([]) == 1
+    assert time.monotonic() - started < 5
+    assert dialogs == [("Station Studio couldn't start",
+                        "Couldn't save a copy of the database before updating it.\n\n"
+                        f"More in its log: {tmp_path / 'station-studio.log'}")]
+
+
+def test_mac_app_says_when_its_helper_never_answers(monkeypatch, tmp_path, dialogs):
+    _mac_app(monkeypatch, tmp_path, None)
+    monkeypatch.setattr(desktop, "_start_mac_helper", _REAL_START_HELPER)
+    monkeypatch.setattr(desktop.subprocess, "Popen", lambda cmd, **kw: _StoppedHelper())
+    monkeypatch.setattr(desktop.startfail, "wait_for_helper", lambda *a, **k: False)
+    assert desktop.main([]) == 1
+    assert dialogs[0][1].startswith("It didn't answer within 90 seconds of starting.")
+
+
+def test_the_helper_leaves_why_for_the_app_and_shows_nothing_itself(monkeypatch, tmp_path, dialogs):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(sys, "executable", str(tmp_path / selfupdate.MAC_HELPER))
+    monkeypatch.setattr(desktop, "_log_to_file", lambda: None)
+    monkeypatch.setattr(desktop, "get_home", lambda: tmp_path)
+    monkeypatch.setattr(desktop, "running_instance", lambda base: None)
+    monkeypatch.setattr(desktop, "port_free", lambda port: False)
+    monkeypatch.setattr(desktop, "wait_for", lambda base, s: False)
+    assert desktop.main(["--no-browser"]) == 1
+    assert dialogs == []
+    assert "port 8001" in (tmp_path / "start-failed.txt").read_text()
+
+
+def test_windows_app_says_when_its_port_is_taken(monkeypatch, tmp_path, dialogs):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(desktop, "_log_to_file", lambda: None)
+    monkeypatch.setattr(desktop, "get_home", lambda: tmp_path)
+    monkeypatch.setattr(desktop, "running_instance", lambda base: None)
+    monkeypatch.setattr(desktop, "port_free", lambda port: False)
+    monkeypatch.setattr(desktop, "wait_for", lambda base, s: False)
+    assert desktop.main([]) == 1
+    assert dialogs[0][0] == "Station Studio couldn't start"
+    assert dialogs[0][1].startswith("Something else is using port 8001, which Station Studio needs.")
+    assert not (tmp_path / "start-failed.txt").exists()  # told, not noted
+
+
+def test_serve_says_why_when_its_data_cant_be_got_ready(monkeypatch, tmp_path, dialogs):
+    from station_studio import bootstrap as boot
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(desktop, "get_home", lambda: tmp_path)
+
+    def copy_fails(**kw):
+        raise boot.CopyBeforeUpdateError("Couldn't save a copy of the database before updating it (disk full).")
+
+    monkeypatch.setattr(boot, "bootstrap", copy_fails)
+    assert desktop.serve(8001, False) == 1
+    assert dialogs[-1][1].startswith("Couldn't save a copy of the database before updating it (disk full).")
+
+    def migration_fails(**kw):
+        raise RuntimeError("no such column: week.plays")
+
+    monkeypatch.setattr(boot, "bootstrap", migration_fails)
+    assert desktop.serve(8001, False) == 1
+    assert dialogs[-1][1].startswith("It couldn't get its data ready to use: no such column: week.plays")
+
+
+def test_anything_unexpected_at_start_is_said_in_the_app_and_raised_in_a_terminal(monkeypatch, tmp_path, dialogs):
+    def broken(argv):
+        raise ValueError("bad state")
+
+    monkeypatch.setattr(desktop, "main", broken)
+    monkeypatch.setattr(desktop, "get_home", lambda: tmp_path)
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    with pytest.raises(ValueError):
+        desktop.run([])
+    assert dialogs == []
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert desktop.run([]) == 1
+    assert dialogs[0][1].startswith("Something went wrong as it started: bad state")
+
+
+_REAL_START_HELPER = desktop._start_mac_helper
