@@ -11,9 +11,9 @@ this project uses semantic versioning.
 - When the downloaded app can't start (the copy of the database before
   an update can't be made, the database can't be updated, or something
   else has its port), it says why in a dialog, with where its log is,
-  instead of only in the log. On a Mac, where the app starts a helper,
-  that's said as soon as the helper stops, not after waiting out a
-  minute or more.
+  instead of only in the log, also when it starts at login or after
+  Update now. On a Mac, where the app starts a helper, that's said as
+  soon as the helper stops, not after waiting out a minute or more.
 - Run from pip (`station-studio serve`, and the other commands) or in
   Docker, Station Studio saves exports in its data folder's `exports/`,
   as the downloaded app does, where Station Player and Station Server
