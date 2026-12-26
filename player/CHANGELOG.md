@@ -22,9 +22,10 @@ Ambient mode's trees are softer firs, and the downloaded app says why when it ca
 
 - When the downloaded app can't start (something else has its port, or
   something goes wrong as it starts), it says why in a dialog, with
-  where its log is, instead of only in the log. On a Mac, where the app
-  starts a helper, that's said as soon as the helper stops, not after
-  waiting out a minute or more.
+  where its log is, instead of only in the log, also when it starts at
+  login or after Update now. On a Mac, where the app starts a helper,
+  that's said as soon as the helper stops, not after waiting out a
+  minute or more.
 
 ## [0.33.0] - 2026-12-18
 

@@ -18,6 +18,9 @@ import sys
 import threading
 from pathlib import Path
 
+# Imported first thing: as it loads it reads (and takes out of the
+# environment) whether the app that started this one waits to say why.
+from station_appkit import startfail
 from station_server import __version__
 from station_server.audio import FfmpegMissing, find_ffmpeg, has_mp3_encoder
 from station_server.channel import Channel
@@ -214,11 +217,13 @@ def _log_to_file(home: Path) -> None:
 
 def _couldnt_start(home: Path, reason: str) -> int:
     """Say why Station Server can't start (in a dialog in the downloaded
-    app); its helper leaves it for the app that started it. Returns 1."""
-    from station_appkit import startfail
+    app); its helper leaves it for the app that started it, when that's
+    waiting for it. Started with no window (at login, or by Update now),
+    nobody's waiting: it says why itself, and, as start at login on a Mac
+    tries again every 30 seconds, the same reason once an hour. Returns 1."""
     from station_server.desktop import CHILD_ENV
     return startfail.fail(home, "Station Server", reason, home / "station-server.log",
-                          helper=bool(os.environ.get(CHILD_ENV)))
+                          quiet_repeats=bool(os.environ.get(CHILD_ENV)))
 
 
 def _hand_over(port: int, url: str, home: Path) -> int:
@@ -226,14 +231,14 @@ def _hand_over(port: int, url: str, home: Path) -> int:
     the stations stay on air with the window closed (and the app quit,
     when the window is turned off). If it can't start, says why."""
     import subprocess
-    from station_appkit import startfail
     from station_server.desktop import CHILD_ENV, app_executable
     if not _running(port):
         startfail.clear(home)
         proc = subprocess.Popen([str(app_executable()), "app", "--no-window", "--port", str(port)],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 start_new_session=True,
-                                env={**os.environ, CHILD_ENV: "1", "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+                                env={**os.environ, CHILD_ENV: "1", "PYINSTALLER_RESET_ENVIRONMENT": "1",
+                                     **startfail.waiting_env()})
         # The first start of a new download is slow while macOS checks it;
         # said at once if the helper stops.
         if not startfail.wait_for_helper(lambda: _running(port), proc, 90, step=0.5):
@@ -411,7 +416,6 @@ def _app_saying_why(args) -> int:
         return _app(args)
     except Exception as exc:
         logging.exception("Station Server stopped with an error")
-        from station_appkit import startfail
         from station_server.config import get_home
         from station_server.desktop import bundled
         if not bundled():

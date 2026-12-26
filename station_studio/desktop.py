@@ -193,17 +193,12 @@ def _offer_move(base: str) -> bool:
     return macmove.offer(APP, mac_app_bundle(), quit_running=lambda: running_instance(base) and quit_instance(base))
 
 
-def _helper() -> bool:
-    """The Mac app's helper, which runs Station Studio for the app: the
-    app that started it says why, if it couldn't start."""
-    return selfupdate.bundled() and sys.platform == "darwin" and Path(sys.executable).name == selfupdate.MAC_HELPER
-
-
 def _couldnt_start(reason: str) -> int:
     """Say why Station Studio can't start (in a dialog in the downloaded
-    app; a helper leaves it for the app that started it). Returns 1."""
+    app); the Mac app's helper leaves it for the app, when that's waiting
+    for it (not when started at login or by Update now). Returns 1."""
     home = get_home()
-    return startfail.fail(home, "Station Studio", reason, home / "station-studio.log", helper=_helper())
+    return startfail.fail(home, "Station Studio", reason, home / "station-studio.log")
 
 
 def _start_mac_helper(port: int, base: str) -> int:
@@ -213,7 +208,8 @@ def _start_mac_helper(port: int, base: str) -> int:
     startfail.clear(get_home())
     proc = subprocess.Popen([str(helper), "--no-browser", "--port", str(port)],
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                            start_new_session=True, env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+                            start_new_session=True,
+                            env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1", **startfail.waiting_env()})
     # Generous: the first start of a newly downloaded app is slow while
     # macOS checks it, more so on older Macs.
     if startfail.wait_for_helper(lambda: running_instance(base) is not None, proc, 90):

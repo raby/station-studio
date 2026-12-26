@@ -618,6 +618,7 @@ def test_mac_app_says_why_its_helper_stopped_without_waiting_out_the_minute(monk
     def popen(cmd, **kw):
         from station_appkit import startfail
         assert not (tmp_path / "start-failed.txt").exists()  # cleared before the helper starts
+        assert kw["env"][startfail.WAITED_ON] == "1"  # it waits, so the helper leaves why for it
         startfail.note(tmp_path, "Couldn't save a copy of the database before updating it.")
         return _StoppedHelper()
 
@@ -648,7 +649,7 @@ def test_mac_app_says_when_its_helper_stopped_without_a_word(monkeypatch, tmp_pa
     assert dialogs[0][1].startswith("It stopped as it started (exit code -9), before it could say why.")
 
 
-def test_the_helper_leaves_why_for_the_app_and_shows_nothing_itself(monkeypatch, tmp_path, dialogs):
+def test_the_helper_leaves_why_for_the_app_waiting_and_shows_nothing_itself(monkeypatch, tmp_path, dialogs):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(sys, "executable", str(tmp_path / selfupdate.MAC_HELPER))
@@ -657,9 +658,27 @@ def test_the_helper_leaves_why_for_the_app_and_shows_nothing_itself(monkeypatch,
     monkeypatch.setattr(desktop, "running_instance", lambda base: None)
     monkeypatch.setattr(desktop, "port_free", lambda port: False)
     monkeypatch.setattr(desktop, "wait_for", lambda base, s: False)
+    monkeypatch.setattr(desktop.startfail, "_waited_on", True)  # the app started it, and waits
     assert desktop.main(["--no-browser"]) == 1
     assert dialogs == []
     assert "port 8001" in (tmp_path / "start-failed.txt").read_text()
+
+
+def test_the_helper_started_at_login_or_by_update_now_says_why_itself(monkeypatch, tmp_path, dialogs):
+    """Nobody waits for a helper started at login, or by Update now: a note
+    would go unread (and be cleared at the next start), so it says why."""
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(sys, "executable", str(tmp_path / selfupdate.MAC_HELPER))
+    monkeypatch.setattr(desktop, "_log_to_file", lambda: None)
+    monkeypatch.setattr(desktop, "get_home", lambda: tmp_path)
+    monkeypatch.setattr(desktop, "running_instance", lambda base: None)
+    monkeypatch.setattr(desktop, "port_free", lambda port: False)
+    monkeypatch.setattr(desktop, "wait_for", lambda base, s: False)
+    monkeypatch.setattr(desktop.startfail, "_waited_on", False)
+    assert desktop.main(["--no-browser"]) == 1
+    assert dialogs[0][1].startswith("Something else is using port 8001, which Station Studio needs.")
+    assert not (tmp_path / "start-failed.txt").exists()
 
 
 def test_windows_app_says_when_its_port_is_taken(monkeypatch, tmp_path, dialogs):

@@ -133,10 +133,11 @@ def _earlier_exports_hint(start: Path) -> str | None:
             db_engine.dispose()
     except Exception:  # noqa: BLE001 - a note must never keep Studio from starting
         return None
-    if now == earlier.resolve():
+    if now == earlier.resolve():  # resolve_output_dir resolves links too
         return None
     return (f"Exports now go in {now} (Settings › Exports shows where). Ones saved before are still in "
-            f"{earlier.resolve()}: copy them across to see them in Station Studio, Station Player and Station Server.")
+            f"{earlier.resolve()}: copy them across to see them in Station Studio, and if Station Player or "
+            "Station Server played weeks from there, choose the new folder in them.")
 
 
 def _other_computers_hint(host: str, environ=None) -> str | None:

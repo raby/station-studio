@@ -26,9 +26,11 @@ A station's page says where its weeks and music come from, and the downloaded ap
 
 - When the downloaded app can't start (something else has its port, or
   something goes wrong as it starts), it says why in a dialog, with
-  where its log is, instead of only in the log. On a Mac, where the app
-  starts a helper, that's said as soon as the helper stops, not after
-  waiting out a minute or more.
+  where its log is, instead of only in the log, also when it starts at
+  login or after Update now. On a Mac, where the app starts a helper,
+  that's said as soon as the helper stops, not after waiting out a
+  minute or more. Started at login on a Mac, where it's tried again
+  every 30 seconds, the same reason is said once an hour.
 
 ## [0.32.0] - 2026-12-18
 
