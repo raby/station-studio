@@ -20,13 +20,18 @@ from test_app import api, exports  # noqa: F401 (fixtures)
 APP_JS = Path(__file__).resolve().parent.parent / "station_server" / "static" / "app.js"
 
 
+def P(text: str) -> str:
+    """A path as this computer writes it (\\ on Windows)."""
+    return str(Path(text))
+
+
 # ---------- where the songs are found ----------
 
 
 def test_songs_in_one_folder_of_music_name_that_folder():
     got = music_places([Path("/Volumes/Music/Rebirth/A/One/1.mp3"), Path("/Volumes/Music/Rebirth/B/Two/2.mp3"),
                         None])  # None: a song not found
-    assert got == {"places": [{"folder": "/Volumes/Music/Rebirth", "count": 2}], "more": 0, "found": 2}
+    assert got == {"places": [{"folder": P("/Volumes/Music/Rebirth"), "count": 2}], "more": 0, "found": 2}
 
 
 def test_songs_spread_wider_name_the_biggest_places_and_count_the_rest():
@@ -34,14 +39,15 @@ def test_songs_spread_wider_name_the_biggest_places_and_count_the_rest():
              + [Path(f"/Users/rob/Music/Old/{i}.mp3") for i in range(3)]
              + [Path("/srv/a/x/1.mp3"), Path("/opt/b/y/2.mp3")])
     got = music_places(paths)
-    assert [p["folder"] for p in got["places"]] == ["/Volumes/Music/Rebirth", "/Users/rob/Music/Old", "/srv/a/x"]
+    assert [p["folder"] for p in got["places"]] == [P("/Volumes/Music/Rebirth"), P("/Users/rob/Music/Old"),
+                                                         P("/srv/a/x")]
     assert [p["count"] for p in got["places"]] == [5, 3, 1] and got["more"] == 1 and got["found"] == 10
 
 
 def test_one_library_with_a_folder_per_artist_is_one_place():
     # D:\\Music\\<artist>\\<album> on Windows: the library, not each artist.
     paths = [Path(f"/Music/Artist {i}/Album/{i}.mp3") for i in range(50)]
-    assert music_places(paths)["places"] == [{"folder": "/Music", "count": 50}]
+    assert music_places(paths)["places"] == [{"folder": P("/Music"), "count": 50}]
 
 
 def test_two_drives_or_two_folders_at_home_are_told_apart(monkeypatch):
@@ -49,7 +55,7 @@ def test_two_drives_or_two_folders_at_home_are_told_apart(monkeypatch):
     got = music_places([Path("/Volumes/Music/Rebirth/A/1.mp3"), Path("/Volumes/Music/Rebirth/B/2.mp3"),
                         Path("/Volumes/Spare/Old/3.mp3"), Path("/Users/rob/Music/Mine/4.mp3"),
                         Path("/Users/rob/Downloads/5.mp3")])
-    assert got["places"] == [{"folder": "/Volumes/Music/Rebirth", "count": 2}, {"folder": "/Volumes/Spare/Old", "count": 1},
+    assert got["places"] == [{"folder": P("/Volumes/Music/Rebirth"), "count": 2}, {"folder": P("/Volumes/Spare/Old"), "count": 1},
                              {"folder": str(Path("~") / "Music" / "Mine"), "count": 1}]
     assert got["more"] == 1
     # One folder at home is named, rather than home itself.
@@ -60,7 +66,7 @@ def test_two_drives_or_two_folders_at_home_are_told_apart(monkeypatch):
 def test_no_songs_found_says_nothing_and_home_is_shown_as_tilde():
     assert music_places([None, None]) is None and music_places([]) is None
     assert shown(Path.home() / "Music" / "Rebirth") == str(Path("~") / "Music" / "Rebirth")
-    assert shown(Path("/Volumes/Music")) == "/Volumes/Music"
+    assert shown(Path("/Volumes/Music")) == P("/Volumes/Music")
 
 
 # ---------- where the weeks come from ----------
@@ -156,7 +162,7 @@ def page(steps: str):
     src = APP_JS.read_text(encoding="utf-8")
     parts = [re.search(rf"^function {name}\(.*?^}}\n", src, re.S | re.M).group(0) for name in ("el", "sourceFacts")]
     return json.loads(subprocess.run([node, "-e", DOM + "".join(parts) + steps], capture_output=True, text=True,
-                                     check=True).stdout)
+                                     encoding="utf-8", check=True).stdout)
 
 
 def test_the_page_says_where_the_weeks_and_music_come_from():
