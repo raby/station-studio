@@ -218,7 +218,7 @@ def _start_mac_helper(port: int, base: str) -> int:
     # macOS checks it, more so on older Macs.
     if startfail.wait_for_helper(lambda: running_instance(base) is not None, proc, 90):
         return 0
-    return _couldnt_start(startfail.take(get_home()) or "It didn't answer within 90 seconds of starting.")
+    return _couldnt_start(startfail.why_not(get_home(), proc, "90 seconds"))
 
 
 class DesktopState:
@@ -415,9 +415,7 @@ def attach_routes(app, desk: DesktopState) -> None:
 
 
 def serve(port: int, show: bool) -> int:
-    from station_studio.bootstrap import bootstrap
-
-    from station_studio.bootstrap import CopyBeforeUpdateError
+    from station_studio.bootstrap import CopyBeforeUpdateError, bootstrap
 
     # bootstrap() also points exports at the data folder's exports/, not
     # wherever the app happened to start ("/" on a Mac, the install folder
@@ -559,7 +557,7 @@ def run(argv: list[str] | None = None) -> int:
         logger.exception("Station Studio stopped with an error")
         if not selfupdate.bundled():
             raise
-        return _couldnt_start(f"Something went wrong as it started: {exc}")
+        return _couldnt_start(startfail.unexpected(exc))
 
 
 if __name__ == "__main__":

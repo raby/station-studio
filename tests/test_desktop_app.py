@@ -598,8 +598,14 @@ def dialogs(monkeypatch):
 
 
 class _StoppedHelper:
+    """A helper process as Popen gives it: stopped with `code`, or still
+    running (None)."""
+
+    def __init__(self, code=1):
+        self.code = code
+
     def poll(self):
-        return 1
+        return self.code
 
 
 def test_mac_app_says_why_its_helper_stopped_without_waiting_out_the_minute(monkeypatch, tmp_path, dialogs):
@@ -627,10 +633,19 @@ def test_mac_app_says_why_its_helper_stopped_without_waiting_out_the_minute(monk
 def test_mac_app_says_when_its_helper_never_answers(monkeypatch, tmp_path, dialogs):
     _mac_app(monkeypatch, tmp_path, None)
     monkeypatch.setattr(desktop, "_start_mac_helper", _REAL_START_HELPER)
-    monkeypatch.setattr(desktop.subprocess, "Popen", lambda cmd, **kw: _StoppedHelper())
+    monkeypatch.setattr(desktop.subprocess, "Popen", lambda cmd, **kw: _StoppedHelper(None))
     monkeypatch.setattr(desktop.startfail, "wait_for_helper", lambda *a, **k: False)
     assert desktop.main([]) == 1
-    assert dialogs[0][1].startswith("It didn't answer within 90 seconds of starting.")
+    assert dialogs[0][1].startswith("It didn't answer within 90 seconds of starting. It may still be starting")
+
+
+def test_mac_app_says_when_its_helper_stopped_without_a_word(monkeypatch, tmp_path, dialogs):
+    _mac_app(monkeypatch, tmp_path, None)
+    monkeypatch.setattr(desktop, "_start_mac_helper", _REAL_START_HELPER)
+    monkeypatch.setattr(desktop.subprocess, "Popen", lambda cmd, **kw: _StoppedHelper(-9))
+    monkeypatch.setattr(desktop, "running_instance", lambda base: None)
+    assert desktop.main([]) == 1
+    assert dialogs[0][1].startswith("It stopped as it started (exit code -9), before it could say why.")
 
 
 def test_the_helper_leaves_why_for_the_app_and_shows_nothing_itself(monkeypatch, tmp_path, dialogs):

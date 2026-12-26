@@ -218,7 +218,7 @@ def _start_detached(port: int, sources: list[str], url: str, station: str | None
     # macOS checks it, more so on older Macs. Said at once if it stops.
     if startfail.wait_for_helper(lambda: _running_instance(url), proc, 60):
         return True
-    _couldnt_start(startfail.take(get_home()) or "It didn't answer within a minute of starting.")
+    _couldnt_start(startfail.why_not(get_home(), proc, "a minute"))
     return False
 
 
@@ -304,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.exception("Station Player stopped with an error")
         if not bundled():
             raise
-        return _couldnt_start(f"Something went wrong as it started: {exc}")
+        return _couldnt_start(startfail.unexpected(exc))
 
 
 def _main(argv: list[str] | None = None) -> int:

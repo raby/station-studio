@@ -112,3 +112,39 @@ def test_fail_tells_now_or_as_a_helper_leaves_a_note_for_its_opener(tmp_path):
     assert startfail.fail(tmp_path, "Station Studio", "why again", helper=True, show=show, frozen=True) == 1
     assert shown == ["Station Studio couldn't start"]  # the helper leaves it to its opener
     assert startfail.take(tmp_path) == "why again"
+
+
+class _Helper:
+    def __init__(self, code):
+        self.code = code
+
+    def poll(self):
+        return self.code
+
+
+def test_why_not_gives_the_note_first(tmp_path):
+    startfail.note(tmp_path, "Port 8765 is taken.")
+    assert startfail.why_not(tmp_path, _Helper(1), "a minute") == "Port 8765 is taken."
+    assert not (tmp_path / startfail.FILE).exists()
+
+
+def test_why_not_says_a_helper_stopped_without_a_note(tmp_path):
+    assert startfail.why_not(tmp_path, _Helper(-9), "a minute") == (
+        "It stopped as it started (exit code -9), before it could say why.")
+
+
+def test_why_not_says_a_helper_still_running_may_yet_answer(tmp_path):
+    why = startfail.why_not(tmp_path, _Helper(None), "90 seconds")
+    assert why.startswith("It didn't answer within 90 seconds of starting. It may still be starting")
+    assert startfail.why_not(tmp_path, None, "a minute").startswith("It didn't answer within a minute")
+
+
+def test_unexpected_names_an_error_that_has_no_message():
+    assert startfail.unexpected(ValueError("bad state")) == "Something went wrong as it started: bad state"
+    assert startfail.unexpected(KeyError()) == "Something went wrong as it started: KeyError"
+
+
+def test_waiting_gives_a_plain_yes_or_no():
+    # The helper stopped as another copy came to answer (its status, not True).
+    answers = iter([None, {"version": "1"}])
+    assert startfail.wait_for_helper(lambda: next(answers), _Helper(0), 5, sleep=lambda s: None) is True

@@ -5,8 +5,8 @@ nobody anything.
 Often what fails is a helper the opened app started (the Mac apps run in
 one, and Station Player does on Windows too). The helper writes why with
 note() as it stops; the opened app, done waiting for it (wait_for_helper
-notices at once when it has stopped), shows that with tell(). fail() does
-the right one of the two.
+notices at once when it has stopped), shows that with tell(), or why_not()
+when the helper stopped without a word. fail() notes or tells, as fits.
 """
 from __future__ import annotations
 
@@ -69,9 +69,28 @@ def wait_for_helper(answering: Callable[[], bool], helper: subprocess.Popen | No
             return True
         if helper is not None and helper.poll() is not None:
             # Stopped: perhaps because another copy answers already.
-            return answering()
+            return bool(answering())
         sleep(step)
     return False
+
+
+def why_not(folder: Path, helper: subprocess.Popen | None, waited: str) -> str:
+    """Why the helper's app didn't answer, once wait_for_helper() gave up:
+    the note it left, else that it stopped (and how), else that it didn't
+    answer in time (`waited`, such as "a minute") and may yet."""
+    noted = take(folder)
+    if noted:
+        return noted
+    code = helper.poll() if helper is not None else None
+    if code is not None:
+        return f"It stopped as it started (exit code {code}), before it could say why."
+    return (f"It didn't answer within {waited} of starting. It may still be starting (the first start "
+            "after a download can be slow): if it doesn't open soon, open it again.")
+
+
+def unexpected(exc: BaseException) -> str:
+    """The reason to give for an error nobody expected as it started."""
+    return f"Something went wrong as it started: {str(exc) or type(exc).__name__}"
 
 
 def tell(name: str, reason: str, log: Path | None = None, show: Callable[[str, str], None] | None = None,

@@ -237,8 +237,7 @@ def _hand_over(port: int, url: str, home: Path) -> int:
         # The first start of a new download is slow while macOS checks it;
         # said at once if the helper stops.
         if not startfail.wait_for_helper(lambda: _running(port), proc, 90, step=0.5):
-            startfail.tell("Station Server", startfail.take(home) or "It didn't answer within 90 seconds of starting.",
-                           home / "station-server.log")
+            startfail.tell("Station Server", startfail.why_not(home, proc, "90 seconds"), home / "station-server.log")
             return 1
     return 0
 
@@ -412,11 +411,12 @@ def _app_saying_why(args) -> int:
         return _app(args)
     except Exception as exc:
         logging.exception("Station Server stopped with an error")
+        from station_appkit import startfail
         from station_server.config import get_home
         from station_server.desktop import bundled
         if not bundled():
             raise
-        return _couldnt_start(get_home(), f"Something went wrong as it started: {exc}")
+        return _couldnt_start(get_home(), startfail.unexpected(exc))
 
 
 if __name__ == "__main__":
