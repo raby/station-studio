@@ -6,6 +6,10 @@ this project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-26
+
+When the downloaded app can't start, it says why; and from pip or Docker, exports go in the data folder.
+
 ### Fixed
 
 - When the downloaded app can't start (the copy of the database before

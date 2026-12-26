@@ -7,13 +7,9 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
-### Fixed
+## [0.34.0] - 2026-12-26
 
-- When the downloaded app can't start (something else has its port, or
-  something goes wrong as it starts), it says why in a dialog, with
-  where its log is, instead of only in the log. On a Mac, where the app
-  starts a helper, that's said as soon as the helper stops, not after
-  waiting out a minute or more.
+Ambient mode's trees are softer firs, and the downloaded app says why when it can't start.
 
 ### Changed
 
@@ -21,6 +17,14 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
   rows deep, and the Night scene's pines have drooping tiers and soft
   points, where both were rows of sharp triangles that looked more like
   jagged mountains.
+
+### Fixed
+
+- When the downloaded app can't start (something else has its port, or
+  something goes wrong as it starts), it says why in a dialog, with
+  where its log is, instead of only in the log. On a Mac, where the app
+  starts a helper, that's said as soon as the helper stops, not after
+  waiting out a minute or more.
 
 ## [0.33.0] - 2026-12-18
 

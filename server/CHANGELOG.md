@@ -8,6 +8,10 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-26
+
+A station's page says where its weeks and music come from, and the downloaded app says why when it can't start.
+
 ### Added
 
 - A station's page says where things come from: the weeks Station Studio
