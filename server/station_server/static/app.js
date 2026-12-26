@@ -141,6 +141,46 @@ function clock(secs) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
 const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// Where the station's weeks come from (the weeks Station Studio sends, an
+// exports folder, or one playlist), the weeks it has, and where its music
+// is found: one line of the station's page (sources.py).
+function sourceFacts(src) {
+  if (!src) return null;
+  const facts = [];
+  if (src.kind === "none") {
+    // A to-do for a new station, not a fault: said plainly.
+    facts.push(el("span", {}, "No playlist yet: let Station Studio send the weeks (Settings › Station Studio), or choose its exports folder in Edit › Station"));
+  } else if (src.kind === "missing") {
+    facts.push(el("span", { class: "warn" }, "Its playlist isn't there: ", src.where,
+      ". If it's on a drive or network share, connect that; otherwise choose it again in Edit › Station."));
+  } else if (src.kind === "file") {
+    facts.push(el("span", {}, "Plays one playlist: ", el("b", {}, src.where)));
+  } else {
+    facts.push(src.kind === "studio"
+      ? el("span", { title: `Kept in ${src.where}` }, "Plays the weeks ", el("b", {}, "Station Studio"), " sends")
+      : el("span", {}, "Plays the weeks in ", el("b", {}, src.where)));
+    if (!src.weeks.length) {
+      facts.push(el("span", { class: "warn" }, src.kind === "studio" ? "None sent yet" : "No weeks there yet"));
+    }
+    for (const w of src.weeks) {
+      facts.push(el("span", { class: w.now ? "ok" : "" }, "Week ", el("b", {}, w.week),
+        w.now ? " now" : w.at ? ` from ${dayTime(w.at)}` : ""));
+    }
+    const last = src.weeks[src.weeks.length - 1];
+    if (last && last.now) facts.push(el("span", { class: "warn" }, `Nothing after week ${last.week} yet: it plays again next week`));
+  }
+  const m = src.music;
+  if (m && m.places.length) {
+    // Two places named (no hovering needed, as on a phone), and how many more.
+    const where = m.places.map((pl) => `${pl.folder} (${pl.count} song${pl.count === 1 ? "" : "s"})`).join("\n");
+    const named = m.places.slice(0, 2), more = m.places.length - named.length + m.more;
+    facts.push(el("span", { title: where }, "Its music is in ", el("b", {}, named[0].folder),
+      named[1] ? [more ? ", " : " and ", el("b", {}, named[1].folder)] : "",
+      more ? ` and ${more} more place${more === 1 ? "" : "s"}` : ""));
+  }
+  return el("div", { class: "facts source" }, facts);
+}
+
 const dayTime = (iso) => new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -614,7 +654,7 @@ function renderStation(s) {
     facts.push(el("span", {}, `${s.playlist.tracks} tracks · ${s.playlist.hours} hours`));
     if (s.playlist.next) facts.push(el("span", { class: "ok" }, "Next: ", el("b", {}, s.playlist.next.name), " after this track"));
   }
-  if (s.next_week && !(s.playlist && s.playlist.next)) {
+  if (s.next_week && !(s.playlist && s.playlist.next) && !(s.source && s.source.weeks)) {
     facts.push(el("span", {}, "Next week ", el("b", {}, s.next_week.name), ` from ${dayTime(s.next_week.at)}`));
   }
   facts.push(el("span", {}, st.start_mode === "clock"
@@ -623,6 +663,8 @@ function renderStation(s) {
   if (st.crossfade) facts.push(el("span", {}, `Crossfade ${st.crossfade} s`));
   if (st.jingles) facts.push(el("span", {}, `A jingle every ${st.jingle_every} songs`));
   if (on && s.live_input && s.live_input.listening && !s.live) facts.push(el("span", {}, "Presenters can go live on port ", el("b", {}, `${s.live_input.port}`)));
+  const source = sourceFacts(s.source);
+  if (source) parts.push(source);
   parts.push(el("div", { class: "facts" }, facts));
   if (s.shows && s.shows.length) {
     parts.push(el("div", { class: "facts" }, el("span", {}, "Shows"),
@@ -1099,13 +1141,14 @@ function renderForm(view) {
           btn("Choose folder…", "folder", () => pick("folder"), "btn small"),
           btn("Choose file…", "file", () => pick("file"), "btn small"),
           btn("Check playlist", "check", checkPlaylist, "btn small")),
-        el("p", { class: "help" }, "Choose station-studio's exports folder for this station and each week is played in turn: next week's export waits for the start of its week."),
+        el("p", { class: "help" }, `Leave it blank if Station Studio sends the weeks: they're kept in Station Server's own folder of weeks for the station (in ${S.state?.weeks_folder || "~/.station-server/weeks"}), filled in here when the first arrives. Or choose station-studio's exports folder for this station: either way each week is played in turn, next week's waiting for the start of its week.`),
         playlistMsg,
         el("div", { class: "grid" },
           el("label", {}, "Music folders (one per line), searched for tracks that have moved",
             bind("music_folders", el("textarea", { rows: 2 }, v.music_folders))),
           el("label", {}, "Path rewrites (one per line: from = to)",
             bind("remaps", el("textarea", { rows: 2, placeholder: "/Users/rob/Music = D:/Music" }, v.remaps)))),
+        el("p", { class: "help" }, "Where to keep the music: each week names its songs where they are on Station Studio's computer. On this one, keep them in the same place, or anywhere in a music folder above, where they're found by name (with their album and artist folders when names repeat). Music from a Mac played on a PC: a path rewrite points them all at their new place in one go. The station's page says where its music is found."),
       ),
       el("fieldset", {}, el("legend", {}, "Fallback"),
         el("div", { class: "grid" }, text("fallback", "Play this if the playlist can't be read",
@@ -1943,9 +1986,12 @@ function renderHelp() {
       p("Instead of exporting each week to a shared folder, Station Studio can send it here over the network. Turn on Settings › Station Studio: it shows this computer's address and a link code. In Station Studio, enter them in Settings › Station Server, then on each station's page choose the station here it sends to."),
       list(
         "Send to Station Server on a week's page sends it; or tick Also send each week when I export it to disk, on the station's page.",
-        "Each week is checked and kept in the station's folder of weeks (Station Server makes one if the station has none), where it waits for its week like an exported week. Sending the week on air again replaces it within a minute, after the playing song.",
+        "Each week is checked and kept in the station's folder of weeks (Station Server makes one in its own weeks folder if the station has none), where it waits for its week like an exported week. Sending the week on air again replaces it within a minute, after the playing song.",
         "Station Studio is told how many of the week's songs this computer has, and lists any it can't find.",
         "The station's page in Station Studio shows whether it's on air here, the song playing, the weeks it has, and warns when it has nothing after this week."),
+      h2("Where things come from"),
+      p("The station's page says where its weeks come from (the weeks Station Studio sends, or an exports folder), with the week playing now, when the next goes on and any after that, and says when there's nothing after this week. It also says where the station's music is found on this computer."),
+      p("Each week names its songs where they are on Station Studio's computer. Keep the music on this one in the same place, or anywhere in one of the station's music folders (Edit › Station), where songs are found by name, with their album and artist folders when names repeat. Music from a Mac played on a PC: a path rewrite (/Users/rob/Music = D:/Music) points them all at their new place in one go. Songs that still can't be found are left out, and listed on the station's page."),
       h2("Two stations on one computer"),
       p("Add a station for each. They run side by side, each with its own playlist, server, clock and play log, and go on and off air separately: for example Rebirth Classics to port 8000 and Rebirth Radio to port 8002 of the same server, or each to a different server altogether. The sidebar shows each one's state, a microphone while a presenter is live, and headphones on the one you're listening to: Listen plays one station at a time, and Stop listening at the foot of the station list stops it from any page. If both take live shows, each needs its own live shows port, like 8010 and 8020."),
       h2("The other Station apps"),

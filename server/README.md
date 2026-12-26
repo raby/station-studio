@@ -101,11 +101,23 @@ opens the window. **Quit** in the sidebar stops it.
    Studio send the weeks: turn on **Settings › Station Studio**, and
    enter the address and link code it shows in Station Studio's
    Settings › Station Server (see *Weeks from Station Studio* below).
+   The station page says which: the weeks Station Studio sends or the
+   folder, with the week playing now, when the next goes on and any after
+   that, and where the station's music is found.
 2. **Server.** SHOUTcast or Icecast, the address and port, and the source
    password. **Test connection** checks them without going on air.
 3. **Go on air.** The station page shows the track playing, the running
    order with the time each track goes out, and any tracks whose files
    can't be found.
+
+**Where to keep the music.** Each week names its songs where they are on
+Station Studio's computer. On the station's computer, keep them in the
+same place, or anywhere in one of the station's music folders (Edit ›
+Station), where songs are found by name, with their album and artist
+folders when names repeat. Music from a Mac played on a PC: a path
+rewrite (`/Users/rob/Music = D:/Music`) points them all at their new
+place in one go. Songs that still can't be found are left out, and
+listed on the station page.
 
 **Joining the week by the clock.** The playlist's first track is pinned to
 the start of the week (Monday 00:00 unless you change it), and the

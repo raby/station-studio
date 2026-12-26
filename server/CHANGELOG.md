@@ -8,6 +8,16 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Added
+
+- A station's page says where things come from: the weeks Station Studio
+  sends (or the folder of exports it plays), with the week playing now,
+  when the next goes on and any after that, and when there's nothing
+  after this week; and where the station's music is found on this
+  computer. Edit › Station and Help say where to keep the music: where
+  the weeks say, as on Station Studio's computer, or anywhere in one of
+  the station's music folders.
+
 ### Fixed
 
 - When the downloaded app can't start (something else has its port, or
