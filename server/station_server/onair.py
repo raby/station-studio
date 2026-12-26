@@ -12,6 +12,7 @@ station is on air the computer is kept from sleeping.
 """
 from __future__ import annotations
 
+import json
 import logging
 import random
 import re
@@ -44,6 +45,7 @@ from station_server.listen import Listeners, Tap
 from station_server.live import LiveInput, LiveSource, lan_addresses, port_free
 from station_server.playlist import PlaylistError, Queue, load_queue
 from station_server.schedule import Show, WeekStart, plan, position, step_seconds, track_seconds, where_now
+from station_server.sources import music_places, shown, weeks_source
 from station_server.senders import (IN_USE, Alongside, Both, InUse, SenderError, ServeSender, StreamInfo, sender_from_url,
                                     someone_sending)
 from station_server.weeks import WeekPicker
@@ -192,6 +194,11 @@ class StationRunner:
         self.sender = None
         self.also = None  # the second server (Alongside), while on air with one
         self.logos: LogoStore | None = None  # where the station's logo is kept (set by ServerApp)
+        # Station Server's folder of the weeks Station Studio sends (set by ServerApp).
+        self.studio_weeks: Path | None = None
+        self._places: tuple[Queue | None, dict | None] = (None, None)  # music_places, per playlist loaded
+        # source()'s look at the playlist's folder: (what it depended on, when, what it found).
+        self._source: tuple[tuple, float, dict | None] | None = None
         self.sent_as: tuple | None = None
         self.rehearsal = False  # on air to the test stream, not the live one
         self.listeners = Listeners()  # the page's Listen button
@@ -703,6 +710,41 @@ class StationRunner:
         return plan(self.queue.tracks, now.index if not show_on else self._interrupted, _local(now.started),
                     datetime.now().astimezone(), shows, self._resume, count=count, show_playing=show_on)
 
+    SOURCE_FRESH = 5.0  # seconds a look at the playlist's folder is good for
+
+    def source(self) -> dict | None:
+        """Where the station's weeks come from, the weeks it has and, once
+        its playlist is loaded, where the songs are found (sources.py).
+
+        The page asks every two seconds, and the folder can be on a network
+        drive that's slow to answer (or gone): it's looked at again after a
+        few seconds, or at once when what it depends on changes."""
+        st = self.station
+        on = self.state != "off"
+        key = (st.playlist, json.dumps(st.week_start, sort_keys=True), on, self.xml if on else None,
+               self.upcoming if on else None)
+        cached = self._source
+        if cached and cached[0] == key and time.monotonic() - cached[1] < self.SOURCE_FRESH:
+            src = dict(cached[2]) if cached[2] is not None else None
+        else:
+            src = self._look_at_source(on)
+            self._source = (key, time.monotonic(), dict(src) if src is not None else None)
+        queue = self.queue if self.queue is not None and self.queue is not self.fallback_queue else None
+        if src is not None and queue is not None:
+            if self._places[0] is not queue:
+                self._places = (queue, music_places([t.path for t in queue.tracks]))
+            src["music"] = self._places[1]
+        return src
+
+    def _look_at_source(self, on: bool) -> dict | None:
+        st = self.station
+        now_file, upcoming = (self.xml, self.upcoming) if on else (None, None)
+        folder = Path(st.playlist).expanduser() if st.playlist.strip() else None
+        if now_file is None and self.weeks is not None and folder is not None and folder.is_dir():
+            # Off air: the week that would play, without remembering it.
+            now_file, upcoming = self.weeks.pick(st.id, folder, WeekStart.parse(st.week_start), remember=False)
+        return weeks_source(st.playlist, self.studio_weeks, now_file, upcoming)
+
     def status(self) -> dict:
         st = self.station
         inner = getattr(self.sender, "_sender", self.sender)
@@ -721,6 +763,7 @@ class StationRunner:
             "connected": bool(self.sender and self.sender.connected),
             "also": {"server": also.describe, "connected": also.connected, "problem": also.problem} if also else None,
             "playlist": None,
+            "source": self.source(),
             "file": str(self.xml) if self.xml else None,
             "now": None,
             "order": [],
@@ -814,6 +857,7 @@ class ServerApp:
         runner = StationRunner(st, self.ffmpeg, self.store.home / "logs", weeks=self.weeks, awake=self.awake,
                                analyser=self.analyser)
         runner.logos = self.logos
+        runner.studio_weeks = self.store.home / "weeks"
         return runner
 
     @property
@@ -1144,6 +1188,8 @@ class ServerApp:
             # Run from its disk image: Move to Applications in place of Update now.
             "move_first": self.move_first,
             "stations": [self.runners[s.id].status() for s in self.config.stations],
+            # Where the weeks Station Studio sends are kept, a folder per station (Edit › Station says).
+            "weeks_folder": shown(self.store.home / "weeks"),
         }
 
     def _runner(self, sid: str) -> StationRunner:
