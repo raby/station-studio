@@ -1,5 +1,6 @@
 """Live shows: a presenter's encoder connects, goes on air in place of the music, and hands back."""
 import base64
+import errno
 import random
 import socket
 import subprocess
@@ -33,6 +34,23 @@ def free_ports() -> int:
     raise RuntimeError("no free ports")
 
 
+def started(make):
+    """make(port), started on ports found free. Something else on the computer
+    (a busy CI runner) can take one between the look and the start: then
+    another pair is tried (a hundred starts in a row met that on CI)."""
+    for _ in range(5):
+        li = make(free_ports())
+        try:
+            li.start()
+            return li
+        except OSError as exc:
+            # Taken: EADDRINUSE; on Windows WSAEADDRINUSE, or WSAEACCES for a port it refuses outright.
+            if exc.errno not in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", None),
+                                 getattr(errno, "WSAEACCES", None)):
+                raise
+    raise RuntimeError("ports kept being taken")
+
+
 def mp3(seconds: float, freq: int = 440) -> bytes:
     return subprocess.run([FFMPEG, "-v", "error", "-f", "lavfi", "-i", f"sine=frequency={freq}:duration={seconds}",
                            "-ac", "2", "-b:a", "128k", "-f", "mp3", "-"], capture_output=True, check=True).stdout
@@ -50,9 +68,8 @@ def drain(source, timeout=10.0) -> int:
 @pytest.fixture
 def live():
     sources = []
-    li = LiveInput(free_ports(), "letmein", FFMPEG or "ffmpeg", on_source=lambda s: sources.append(s) or True,
-                   host="127.0.0.1")
-    li.start()
+    li = started(lambda port: LiveInput(port, "letmein", FFMPEG or "ffmpeg",
+                                        on_source=lambda s: sources.append(s) or True, host="127.0.0.1"))
     li.sources = sources
     yield li
     li.stop()
@@ -189,11 +206,23 @@ def test_starting_and_stopping_at_once_raises_nothing(monkeypatch):
     errors = []
     monkeypatch.setattr(threading, "excepthook", lambda args: errors.append(args.exc_value))
     for _ in range(100):
-        li = LiveInput(free_ports(), "x", "ffmpeg", on_source=lambda s: True, host="127.0.0.1")
-        li.start()
-        li.stop()
+        started(lambda port: LiveInput(port, "x", "ffmpeg", on_source=lambda s: True, host="127.0.0.1")).stop()
     time.sleep(0.5)
     assert errors == []
+
+
+def test_a_port_taken_between_the_look_and_the_start_is_tried_again(monkeypatch):
+    taken = socket.socket()
+    taken.bind(("127.0.0.1", 0))
+    taken.listen(1)
+    pair = iter([taken.getsockname()[1], free_ports()])
+    monkeypatch.setitem(globals(), "free_ports", lambda: next(pair))  # what started() looks up
+    try:
+        li = started(lambda port: LiveInput(port, "x", "ffmpeg", on_source=lambda s: True, host="127.0.0.1"))
+        assert li.port != taken.getsockname()[1]
+        li.stop()
+    finally:
+        taken.close()
 
 
 class FakeSource:
@@ -298,9 +327,8 @@ def test_presenters_have_their_own_passwords():
 @needs_ffmpeg
 def test_a_presenters_own_password_names_them():
     sources = []
-    li = LiveInput(free_ports(), "", FFMPEG, on_source=lambda s: sources.append(s) or True, host="127.0.0.1",
-                   presenters={"rob1": "DJ Rob", "sue2": "Sue"})
-    li.start()
+    li = started(lambda port: LiveInput(port, "", FFMPEG, on_source=lambda s: sources.append(s) or True,
+                                        host="127.0.0.1", presenters={"rob1": "DJ Rob", "sue2": "Sue"}))
     try:
         conn, reply = icecast_source(li.port, password="", name="Anyone")  # no shared password: no way in
         assert b"401" in reply.split(b"\r\n")[0]
@@ -413,9 +441,8 @@ def test_shoutcast_headers_however_they_end():
 
 @needs_ffmpeg
 def test_each_show_is_recorded(tmp_path):
-    li = LiveInput(free_ports(), "letmein", FFMPEG, on_source=lambda s: True, host="127.0.0.1",
-                   record_dir=tmp_path / "recordings")
-    li.start()
+    li = started(lambda port: LiveInput(port, "letmein", FFMPEG, on_source=lambda s: True, host="127.0.0.1",
+                                        record_dir=tmp_path / "recordings"))
     try:
         conn, reply = icecast_source(li.port, name="DJ Rob/../x")
         audio = mp3(1.0)
@@ -429,9 +456,8 @@ def test_each_show_is_recorded(tmp_path):
     finally:
         li.stop()
     # A presenter turned away leaves no recording behind.
-    refused = LiveInput(free_ports(), "letmein", FFMPEG, on_source=lambda s: False, host="127.0.0.1",
-                        record_dir=tmp_path / "refused")
-    refused.start()
+    refused = started(lambda port: LiveInput(port, "letmein", FFMPEG, on_source=lambda s: False,
+                                             host="127.0.0.1", record_dir=tmp_path / "refused"))
     try:
         conn, reply = icecast_source(refused.port)
         assert b"403" in reply
