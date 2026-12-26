@@ -194,16 +194,18 @@ engine writes the iTunes XML to the configured output directory
 and reports back the path + byte count in a status banner that
 looks roughly like:
 
-> **Wrote:** `/abs/path/out/starter/001.xml` (12 KB)
+> **Wrote:** `/Users/you/.station-studio/exports/starter/001.xml` (12 KB)
 
 The actual path is the **literal string** in that banner — read
 from there, don't infer. **Settings › Exports** shows the folder
 too, and in the downloaded app **Show in Finder** (or File
-Explorer) opens it. The default output dir is `out/`
-(relative to the process working directory: where you ran
-`station-studio serve` from). To set an absolute path that
-survives restarts, write a `Config` row with key
-`playlist_output_dir`:
+Explorer) opens it. Exports go in the `exports/` folder of Station
+Studio's data folder (`~/.station-studio`, or wherever
+`$STATION_STUDIO_HOME` points), however you started it: the app,
+`station-studio serve` or Docker. That's where Station Player and
+Station Server look for new weeks. To send them somewhere else
+instead, write a `Config` row with key `playlist_output_dir`
+(Station Player and Station Server won't see weeks sent there):
 
 ```sql
 -- one-time, against ~/.station-studio/station_studio.db

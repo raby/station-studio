@@ -392,9 +392,9 @@ def bootstrap(*, echo: Callable[[str], None] = _silent) -> BootstrapResult:
 
     Steps (each idempotent):
       1. ensure_home() — mkdir app-home + subdirs.
-      2. Set STATION_STUDIO_DB_URL + STATION_STUDIO_STATIONS_DIR via
-         `os.environ.setdefault` (existing env wins — tests use this
-         to point at tmp_path).
+      2. Set STATION_STUDIO_DB_URL, STATION_STUDIO_STATIONS_DIR and
+         STATION_STUDIO_EXPORT_DIR via `os.environ.setdefault` (existing
+         env wins — tests use this to point at tmp_path).
       3. alembic upgrade head against the app-home's DB.
       4. Copy bundled stations into the stations dir, skipping
          already-present files.
@@ -421,6 +421,13 @@ def bootstrap(*, echo: Callable[[str], None] = _silent) -> BootstrapResult:
     os.environ.setdefault("STATION_STUDIO_DB_URL", db_url)
     os.environ.setdefault(
         "STATION_STUDIO_STATIONS_DIR", str(_home.stations_dir())
+    )
+    # Exports go in the app-home's exports/ (where Station Player and
+    # Station Server look for them) however Studio was started: not an
+    # `out` folder in whatever folder that was, nor, in Docker, outside
+    # the data volume. A folder set in Settings › Exports still wins.
+    os.environ.setdefault(
+        "STATION_STUDIO_EXPORT_DIR", str(_home.exports_dir())
     )
 
     # t8-review 🟡-3: derive db_path from the URL that will ACTUALLY be
