@@ -8,7 +8,8 @@
 const AMBIENT_SCENES = [["waves", "Waves"], ["rain", "Rain"], ["stream", "Stream"], ["birds", "Birds"],
   ["night", "Night"], ["fire", "Fire"], ["fish", "Fish tank"]];
 const AMB = { scene: store("ambient-scene") || "waves", volume: Number(store("ambient-volume") ?? 0.6),
-  ctx: null, out: null, sound: null, raf: 0, t0: 0, hideTimer: null, things: [], moments: {}, buffers: {} };
+  ctx: null, out: null, sound: null, raf: 0, t0: 0, hideTimer: null, things: [], moments: {}, buffers: {},
+  woods: null };
 
 function openAmbient() {
   const box = $("#ambient");
@@ -43,6 +44,7 @@ function closeAmbient() {
   if (box.hidden) return;
   stopAmbientSound();
   AMB.buffers = {};
+  AMB.woods = null;  // a window-sized picture: not kept once ambient mode closes
   cancelAnimationFrame(AMB.raf);
   AMB.raf = 0;
   clearTimeout(AMB.hideTimer);
@@ -60,6 +62,7 @@ function setAmbientScene(key) {
   for (const b of document.querySelectorAll("#ambient .seg")) b.setAttribute("aria-pressed", String(b.dataset.scene === key));
   AMB.things = [];
   AMB.moments = {};
+  if (key !== "stream") AMB.woods = null;
   AMB.t0 = performance.now();
   AMB.last = 0;
   $("#ambient .ambient-credit").hidden = true;
@@ -899,28 +902,7 @@ function drawStream(g, w, h, t, dpr) {
   sky.addColorStop(1, "#e7dfb6");
   g.fillStyle = sky;
   g.fillRect(0, 0, w, h);
-  // Three rows of fir woods, paler the further they are, each row lit a
-  // little along its top. Sized by the window's shorter side, so a tall
-  // narrow window has trees, not a wall of them, and more of them across a
-  // window wider than 16:10, so a wide one has no bare gaps.
-  const size = Math.min(w, h);
-  const more = Math.max(1, w / size / 1.6);
-  for (const [color, lit, base, tall, count, seed] of [
-    ["#88ad95", "#9dbea6", 0.47, 0.15, 34, 1],
-    ["#6f9a7f", "#84ad92", 0.53, 0.2, 26, 20],
-    ["#3f6b52", "#52805f", 0.59, 0.27, 18, 50],
-  ]) {
-    const n = Math.round(count * more);
-    for (const [fill, lift] of [[lit, 0.035], [color, 0]]) {
-      g.fillStyle = fill;
-      g.fillRect(0, h * base, w, h * 0.2);
-      for (let i = 0; i < n; i++) {
-        const x = (i + steady(i + seed) * 0.8) / n * w;
-        const th = size * tall * (0.55 + steady(i + seed + 7) * 0.45);
-        fir(g, x - th * lift, h * base + 2 - th * lift, th, 0.27);
-      }
-    }
-  }
+  g.drawImage(streamWoods(w, h), 0, 0);
   g.fillStyle = "#2f5a3f";
   g.fillRect(0, h * 0.62, w, h);
   // The water, with banks that wobble a little.
@@ -979,6 +961,41 @@ function drawStream(g, w, h, t, dpr) {
     g.quadraticCurveTo(x, h - tall / 2, x + Math.sin(t * 0.9 + i) * 10 * dpr + 6 * dpr, h - tall);
     g.stroke();
   }
+}
+
+// The Stream's woods: three rows of firs, paler the further they are, each
+// row lit a little along its top. Sized by the window's shorter side, so a
+// tall narrow window has trees, not a wall of them, and more of them across
+// a window wider than 16:10, so a wide one has no bare gaps. They don't
+// move, so they're drawn once for the window's size and copied each frame:
+// drawn every frame, their few hundred firs were most of the frame's work.
+function streamWoods(w, h) {
+  const key = `${w}x${h}`;
+  if (AMB.woods && AMB.woods.key === key) return AMB.woods.canvas;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext("2d");
+  const size = Math.min(w, h);
+  const more = Math.max(1, w / size / 1.6);
+  for (const [color, lit, base, tall, count, seed] of [
+    ["#88ad95", "#9dbea6", 0.47, 0.15, 34, 1],
+    ["#6f9a7f", "#84ad92", 0.53, 0.2, 26, 20],
+    ["#3f6b52", "#52805f", 0.59, 0.27, 18, 50],
+  ]) {
+    const n = Math.round(count * more);
+    for (const [fill, lift] of [[lit, 0.035], [color, 0]]) {
+      g.fillStyle = fill;
+      g.fillRect(0, h * base, w, h * 0.2);
+      for (let i = 0; i < n; i++) {
+        const x = (i + steady(i + seed) * 0.8) / n * w;
+        const th = size * tall * (0.55 + steady(i + seed + 7) * 0.45);
+        fir(g, x - th * lift, h * base + 2 - th * lift, th, 0.27);
+      }
+    }
+  }
+  AMB.woods = { key, canvas };
+  return canvas;
 }
 
 // A fir, `th` tall from (x, y) and `wide` of that across each side at
