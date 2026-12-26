@@ -442,6 +442,41 @@ def test_ambient_shooting_stars_and_easter_eggs(page):
     assert 6 <= got["star"] <= 20
 
 
+def test_ambient_trees_are_tiered_firs_not_spikes(page):
+    """The Stream scene's woods and the Night scene's pines are firs with
+    drooping tiers, not plain triangles that read as jagged mountains.
+    Walking along the treeline against the sky, each tier's lower corner
+    makes the edge step down sharply between one column and the next; a
+    triangle's straight edges never do."""
+    for scene in ("stream", "night"):
+        for width, height in [(1200, 750), (600, 900), (2200, 700)]:
+            steps = page.evaluate("""([scene, w, h]) => {
+              // A tree pixel: the Stream's sky is pale (red above 180 below
+              // its top fifth), its woods greener and darker; the Night's
+              // pines and ridge are near black against the sky and far hills.
+              const tree = scene === "stream" ? (r, gr) => r < 180 && gr > r : (r, gr, b) => r + gr + b < 45;
+              const cv = document.createElement("canvas");
+              cv.width = w; cv.height = h;
+              const g = cv.getContext("2d");
+              // One star off the canvas: no fireflies, nothing else drawn.
+              AMB.things = [{ kind: "star", x: -9, y: -9, r: 0, speed: 0, phase: 0 }];
+              AMB.moments = { egg: { at: 1e9, seed: 0.5 }, star: { at: 1e9, seed: 0.5 } };
+              AMB.last = 50;
+              ({ stream: drawStream, night: drawNight })[scene](g, w, h, 50, 1);
+              const px = g.getImageData(0, 0, w, h).data;
+              const line = [];
+              for (let x = 0; x < w; x++) {
+                let y = Math.round(h * 0.2);
+                while (y < h - 1) { const i = (y * w + x) * 4; if (tree(px[i], px[i + 1], px[i + 2])) break; y++; }
+                line.push(y);
+              }
+              let steps = 0;
+              for (let x = 1; x < w; x++) if (Math.abs(line[x] - line[x - 1]) >= 6) steps++;
+              return steps;
+            }""", [scene, width, height])
+            assert steps >= 12, (scene, width, height, steps)
+
+
 def test_ambient_plays_a_recording_when_there_is_one(page, tmp_path):
     # A recording for Rain, as the app would ship it in static/ambient/.
     rec = tone(tmp_path / "rain.wav", 2.0, 0.3, 300).read_bytes()
