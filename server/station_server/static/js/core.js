@@ -27,23 +27,6 @@ const remoteView = () => !!S.state?.remote_view;
 
 // ---------- small helpers ---------------------------------------------------
 
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === null || v === undefined || v === false) continue;
-    if (k === "class") node.className = v;
-    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else if (v === true) node.setAttribute(k, "");
-    else node.setAttribute(k, v);
-  }
-  // Lists inside lists too (a section that's a list of elements).
-  for (const c of children.flat(Infinity)) {
-    if (c === null || c === undefined || c === false) continue;
-    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  }
-  return node;
-}
-
 // The same line icons as station-player (24x24, stroked).
 const ICONS = {
   plus: ["M12 5v14", "M5 12h14"],
@@ -74,33 +57,6 @@ const ICONS = {
   link: ["M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71", "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"],
   mic: ["r 9 2 6 12 3", "M19 10v1a7 7 0 0 1-14 0v-1", "M12 18v4", "M8 22h8"],
 };
-const SVG = "http://www.w3.org/2000/svg";
-function icon(name) {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("class", "i");
-  svg.setAttribute("aria-hidden", "true");
-  for (let part of ICONS[name] || []) {
-    const filled = part.startsWith("*");
-    if (filled) part = part.slice(1);
-    const [kind, ...n] = part.split(" ");
-    let node;
-    if (kind === "c") {
-      node = document.createElementNS(SVG, "circle");
-      ["cx", "cy", "r"].forEach((k, i) => node.setAttribute(k, n[i]));
-    } else if (kind === "r") {
-      node = document.createElementNS(SVG, "rect");
-      ["x", "y", "width", "height", "rx"].forEach((k, i) => node.setAttribute(k, n[i]));
-    } else {
-      node = document.createElementNS(SVG, "path");
-      node.setAttribute("d", part);
-    }
-    if (filled) node.setAttribute("class", "f");
-    svg.append(node);
-  }
-  return svg;
-}
-const iconLabel = (name, label) => [icon(name), el("span", {}, label)];
 const btn = (label, iconName, onclick, cls = "btn") =>
   el("button", { type: "button", class: cls, onclick }, iconName ? iconLabel(iconName, label) : label);
 

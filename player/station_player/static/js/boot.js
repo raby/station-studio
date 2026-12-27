@@ -1,5 +1,9 @@
 // ---------- boot --------------------------------------------------------
 
+// The page's icons: in the shared helpers (station_appkit's), which come
+// after the core.
+for (const slot of document.querySelectorAll("[data-icon]")) slot.replaceWith(icon(slot.dataset.icon));
+
 (async function boot() {
   syncButtons();
   updateNow();

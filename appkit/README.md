@@ -38,6 +38,13 @@ Player and Station Server share as desktop apps, so each is written once:
   app started and waits for leaves why for the app to say, which it does
   as soon as the helper stops; started at login or by Update now, with
   nobody waiting, it says why itself.
+- **The page's script** (`station_appkit.pagescript`): Station Player's
+  and Station Server's pages keep their script as one file per part,
+  served joined as `/app.js` with a source map back to the files; no
+  build step. Two parts are this package's, the same in both pages
+  (`station_appkit/page/`): `helpers.js` (making elements and icons) and
+  `updates.js` (the new-version note, Settings' versions and Update
+  now), which each page fits to itself with its `KIT`.
 
 Each app describes itself once (`station_appkit.App`: its name, release
 tag, port and so on) and passes that in. Standard library only.

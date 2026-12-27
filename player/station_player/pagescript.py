@@ -15,6 +15,8 @@ JS_DIR = Path(__file__).parent / "static" / "js"
 # loads, so a part that uses another's names as it loads comes after it.
 PARTS = (
     "core",        # small helpers, the player's state
+    "appkit/helpers",  # station_appkit's, as in every Station app's page: el(), icon()
+    "appkit/updates",  # station_appkit's: a new version, Settings' versions, Update now (this app's KIT)
     "library",     # the music library and moving between views
     "playlists",   # a playlist, making your own, a song's menu
     "upnext",      # Up Next
