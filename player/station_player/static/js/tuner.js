@@ -21,7 +21,7 @@ const TUNE = { stations: [], drag: false, noise: null, fit: null, move: null, mo
 function tunerSides(stations) {
   const out = [];
   for (const st of stations) {
-    out.push(st.side === "above" || st.side === "below" ? st.side : out.at(-1) === "above" ? "below" : "above");
+    out.push(st.side === "above" || st.side === "below" ? st.side : out[out.length - 1] === "above" ? "below" : "above");
   }
   return out;
 }
@@ -53,10 +53,7 @@ function tuner(stations) {
     ...stations.map((st, i) => place(el("button", {
       type: "button", class: low[i] ? "tuner-name low" : "tuner-name", tabindex: -1, "data-url": st.url, title: st.name, "aria-label": st.name,
       onclick: () => { if (!TUNE.moved) tuneTo(i); TUNE.moved = false; },
-      onpointerdown: (e) => moveStart(e, i),
-      onpointermove: moveOn,
-      onpointerup: (e) => moveEnd(e, true),
-      onpointercancel: (e) => moveEnd(e, false),
+      onpointerdown: (e) => moveStart(e, i),  // and on: the listeners on the document, below
     }, stationArt(st, "glyph"), el("span", { class: "tuner-label" }, st.name)), spot(i), Math.min(48, 200 / n))),
     // Where a name being dragged would go.
     el("span", { class: "tuner-drop", id: "tuner-drop", hidden: true }));
@@ -159,28 +156,35 @@ function endDrag(e, tune) {
 
 // ---- arranging: a name dragged to another spot, or across the scale ----
 // A few pixels' movement makes it a drag; less is a click, which tunes.
+// Let go well away from the dial, or press Escape, and nothing moves.
+// The rest of the drag is followed on the document, so a page redrawn
+// under it (a phone remote's request, say) ends it there too.
 
 function moveStart(e, i) {
   if (e.button !== 0) return;
   e.currentTarget.setPointerCapture(e.pointerId);
-  TUNE.move = { i, x: e.clientX, y: e.clientY, button: e.currentTarget, moving: false, to: i, side: null };
+  TUNE.move = { i, x: e.clientX, y: e.clientY, button: e.currentTarget, moving: false, to: i, side: null, away: false };
   TUNE.moved = false;
 }
 
 // Where on the dial a name dropped here would go: its spot, and which
-// side of the scale.
+// side of the scale; `away` when it's too far off the dial to go at all.
 function moveSpot(e) {
   const dial = $("#tuner");
   const box = dial.getBoundingClientRect();
   const scale = dial.querySelector(".tuner-scale").getBoundingClientRect();
   const n = TUNE.stations.length;
   const x = Math.max(0, Math.min(0.9999, (e.clientX - box.left) / box.width));
-  return { to: Math.floor(x * n), side: e.clientY < scale.top + scale.height / 2 ? "above" : "below" };
+  const margin = 40;
+  const away = e.clientX < box.left - margin || e.clientX > box.right + margin
+    || e.clientY < box.top - margin || e.clientY > box.bottom + margin;
+  return { to: Math.floor(x * n), side: e.clientY < scale.top + scale.height / 2 ? "above" : "below", away };
 }
 
-function moveOn(e) {
+document.addEventListener("pointermove", (e) => {
   const m = TUNE.move;
   if (!m) return;
+  if (!m.button.isConnected) { moveDone(); return; }  // the dial was redrawn
   const dx = e.clientX - m.x, dy = e.clientY - m.y;
   if (!m.moving && Math.hypot(dx, dy) < 6) return;
   m.moving = true;
@@ -188,24 +192,37 @@ function moveOn(e) {
   m.button.classList.add("moving");
   m.button.style.translate = `${dx}px ${dy}px`;
   Object.assign(m, moveSpot(e));
+  m.button.classList.toggle("away", m.away);
   const drop = $("#tuner-drop");
-  drop.hidden = false;
+  drop.hidden = m.away;
   drop.classList.toggle("low", m.side === "below");
   drop.style.left = `${((m.to + 0.5) / TUNE.stations.length) * 100}%`;
-}
+});
+document.addEventListener("pointerup", () => moveDone(true));
+document.addEventListener("pointercancel", () => moveDone());
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && TUNE.move?.moving) {
+    e.preventDefault();
+    e.stopPropagation();
+    moveDone();
+  }
+}, true);  // before Escape's other uses (closing Ambient, say)
 
-function moveEnd(e, drop) {
+// The drag over: put things back, and if it's let go on the dial, move
+// the station there.
+function moveDone(drop = false) {
   const m = TUNE.move;
   if (!m) return;
   TUNE.move = null;
   if (!m.moving) return;  // a click: it tunes
   TUNE.moved = true;  // so the click that follows doesn't
   setTimeout(() => { TUNE.moved = false; });
-  $("#tuner")?.classList.remove("arranging");
-  m.button.classList.remove("moving");
+  m.button.classList.remove("moving", "away");
   m.button.style.translate = "";
-  $("#tuner-drop").hidden = true;
-  if (drop) arrangeTuner(m.i, m.to, m.side);
+  $("#tuner")?.classList.remove("arranging");
+  const marker = $("#tuner-drop");
+  if (marker) marker.hidden = true;
+  if (drop && !m.away && m.button.isConnected) arrangeTuner(m.i, m.to, m.side);
 }
 
 // Put the dial's station i at spot `to`, its name `side` of the scale.
@@ -231,7 +248,9 @@ async function arrangeTuner(i, to, side) {
     for (const [path, body] of changes) state = await api(path, body, { quiet: true });
     await loadState(state);
     renderView();
-    announce(to !== i ? `${st.name} moved to number ${to + 1} on the tuner` : `${st.name}'s name is ${side} the dial`);
+    const sideChanged = (st.side || "auto") !== setting;
+    announce(to === i ? `${st.name}'s name is ${side} the dial`
+      : `${st.name} moved to number ${to + 1} on the tuner${sideChanged ? `, its name ${side} the dial` : ""}`);
   } catch (err) {
     renderErrors(err.message);
   }

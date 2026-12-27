@@ -886,6 +886,46 @@ def test_dragging_a_name_along_the_dial_moves_its_station(page, player):
     page.wait_for_function("() => S.station && S.station.name === 'Charlie'")
 
 
+def test_a_drag_on_the_dial_can_be_called_off(page, player):
+    app = player[0]
+    app.store.config.stations = [{"name": n, "url": f"http://127.0.0.1:9/{n}"} for n in ("Alpha", "Bravo", "Charlie")]
+    page.reload()
+    page.locator(".nav-item[data-view=radio]").click()
+    dial = page.locator("#tuner").bounding_box()
+
+    def start_dragging(name):
+        box = page.locator(".tuner-name", has_text=name).bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(dial["x"] + dial["width"] * 0.85, box["y"] + box["height"] / 2, steps=6)
+        sync_api.expect(page.locator("#tuner-drop")).to_be_visible()
+
+    # Escape.
+    start_dragging("Alpha")
+    page.keyboard.press("Escape")
+    sync_api.expect(page.locator("#tuner-drop")).to_be_hidden()
+    page.mouse.up()
+    # Let go well away from the dial: it fades as it goes, and the marker with it.
+    start_dragging("Alpha")
+    page.mouse.move(dial["x"] + dial["width"] * 0.85, dial["y"] + dial["height"] + 120, steps=6)
+    sync_api.expect(page.locator(".tuner-name.moving.away")).to_have_count(1)
+    sync_api.expect(page.locator("#tuner-drop")).to_be_hidden()
+    page.mouse.up()
+    # The page redrawn under it (a phone remote's request, say).
+    start_dragging("Alpha")
+    page.evaluate("renderView()")
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    assert tuner_names(page) == ["Alpha", "Bravo", "Charlie"]
+    assert [s["name"] for s in app.store.config.stations] == ["Alpha", "Bravo", "Charlie"]
+    assert all("side" not in s for s in app.store.config.stations)
+    assert page.evaluate("TUNE.move") is None
+    # And it still drags after all that.
+    start_dragging("Alpha")
+    page.mouse.up()
+    page.wait_for_function("() => S.lib.stations.map((s) => s.name).join() === 'Bravo,Charlie,Alpha'")
+
+
 def test_settings_arranges_the_tuner_with_arrows_sides_and_dragging(page, player):
     app = player[0]
     app.store.config.stations = [{"name": n, "url": f"http://127.0.0.1:9/{n}"} for n in ("Alpha", "Bravo", "Charlie")]

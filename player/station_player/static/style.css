@@ -879,6 +879,7 @@ svg.analogue.huge { width: min(62vh, 78vw); height: auto; }
 /* Arranging: the name dragged follows the pointer; a bar marks where it'll go, and on which side. */
 .tuner-dial.arranging, .tuner-dial.arranging .tuner-name { cursor: grabbing; }
 .tuner-name.moving { z-index: 2; color: var(--text); background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.tuner-name.moving.away { opacity: .55; }  /* let go here, and it stays where it was */
 .tuner-drop {
   position: absolute; top: 8px; height: 30px; width: 4px; margin-left: -2px; border-radius: 2px;
   background: var(--accent); pointer-events: none;
