@@ -12,7 +12,12 @@ import sys
 import tomllib
 from pathlib import Path
 
+import station_appkit
+
 HERE = Path(SPECPATH)
+# station_appkit's parts of the page (its helpers and new-version UI): a
+# data folder of its, which PyInstaller doesn't bring with the code.
+KIT_PAGE = Path(station_appkit.__file__).parent / "page"
 ROOT = HERE.parent
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
 STATIC = ROOT / "station_server" / "static"
@@ -27,7 +32,8 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=[(str(FFMPEG), "ffmpeg")] if FFMPEG.is_file() else [],
     # The changelog is Help › What's new.
-    datas=[(str(STATIC), "station_server/static"), (str(ROOT / "LICENSE"), "."),
+    datas=[(str(STATIC), "station_server/static"), (str(KIT_PAGE), "station_appkit/page"),
+           (str(ROOT / "LICENSE"), "."),
            (str(ROOT / "CHANGELOG.md"), "station_server")]
           + ([(str(FFMPEG_LICENSE), "ffmpeg")] if FFMPEG_LICENSE.is_file() else []),
     excludes=["tkinter", "unittest", "pydoc", "test"],

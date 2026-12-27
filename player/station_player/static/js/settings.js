@@ -387,53 +387,6 @@ const APPEARANCES = [["system", "Match the computer"], ["light", "Light"], ["dar
 // Where a new window opens: the Radio page, or Home.
 const startPage = () => PREFS.start_page.read(S.lib?.config?.prefs?.start_page ?? store("start-page"));
 
-// Settings › General: this version, Check for updates, and Update to the new one.
-function updateSettings() {
-  const latest = S.lib.update;
-  const u = S.lib.updating;
-  const busy = u && u.stage !== "failed";
-  let line;
-  if (busy) line = updateStageText(u);
-  else if (latest) line = `Station Player ${latest} is out. You have ${S.lib.version}.`;
-  else if (U.checked) line = `You have the newest version, ${S.lib.version}.`;
-  else line = `You have Station Player ${S.lib.version}.`;
-  return el("div", { id: "update-settings", class: "update-settings" },
-    el("p", { role: "status" }, line),
-    u && u.stage === "failed" ? updateFailure(u) : null,
-    S.lib.move_first ? el("p", { class: "help", id: "move-first" }, movedFirstSettingsText()) : null,
-    el("div", { class: "row" },
-      S.lib.move_first && NATIVE && !busy ? el("button", {
-        type: "button", class: "btn primary", id: "btn-move", onclick: () => tellApp("move"),
-      }, "Move to Applications") : null,
-      latest && !busy && !S.lib.move_first ? el("button", {
-        type: "button", class: "btn primary", id: "btn-update", onclick: () => startUpdate(latest),
-      }, `Update to ${latest}`) : null,
-      busy ? null : el("button", {
-        type: "button", class: "btn", id: "btn-check-update",
-        onclick: async (e) => {
-          e.currentTarget.disabled = true;
-          try {
-            await loadState(await api("/api/update/check", {}, { quiet: true }));
-            U.checked = true;
-            if (!S.lib.update) toast("Station Player is up to date");
-          } catch (err) {
-            toast(err.message, { error: true });
-          }
-          syncUpdateSettings();
-          $("#btn-update, #btn-check-update")?.focus();
-        },
-      }, "Check for updates")),
-    el("p", { class: "help" }, S.lib.bundled
-      ? "Updating downloads the new version from Station Player's GitHub page, checks it's the genuine file, and restarts Station Player. Your stations, playlists and settings are kept."
-      : "Updating runs pip to install the new version, then restarts Station Player. Your stations, playlists and settings are kept."));
-}
-const U = { checked: false };
-
-function syncUpdateSettings() {
-  const old = $("#update-settings");
-  if (old) old.replaceWith(updateSettings());
-}
-
 // Which of your stations sit on the Radio page's tuner dial.
 const onTuner = (st) => st.tuner !== false;
 const TUNER_SIDES = [["auto", "Automatic"], ["above", "Above the dial"], ["below", "Below the dial"]];

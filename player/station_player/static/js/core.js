@@ -13,22 +13,6 @@ const $ = (sel) => document.querySelector(sel) || (miniDoc && miniDoc.querySelec
 // In the downloaded Mac app's own window (see "the Mac app's own window").
 const NATIVE = Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.stationApp);
 
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k === "class") node.className = v;
-    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v === true ? "" : v);
-  }
-  // Lists inside lists too (a section that's a list of elements).
-  for (const c of children.flat(Infinity)) {
-    if (c === null || c === undefined || c === false) continue;
-    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  }
-  return node;
-}
-
 // Icons: line drawings on a 24 px grid. Each part is a path, or
 // "c cx cy r" (circle) or "r x y w h rx" (rect); a leading "*" fills it.
 const ICONS = {
@@ -82,38 +66,6 @@ const ICONS = {
   popout: ["M14 4h6v6", "M20 4l-8 8", "M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"],
   popin: ["M12 12l8-8", "M12 6v6h6", "M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"],
 };
-const SVG = "http://www.w3.org/2000/svg";
-
-function icon(name) {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("class", "i");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  for (let part of ICONS[name] || []) {
-    const filled = part.startsWith("*");
-    if (filled) part = part.slice(1);
-    const [kind, ...n] = part.split(" ");
-    let node;
-    if (kind === "c") {
-      node = document.createElementNS(SVG, "circle");
-      ["cx", "cy", "r"].forEach((k, i) => node.setAttribute(k, n[i]));
-    } else if (kind === "r") {
-      node = document.createElementNS(SVG, "rect");
-      ["x", "y", "width", "height", "rx"].forEach((k, i) => node.setAttribute(k, n[i]));
-    } else {
-      node = document.createElementNS(SVG, "path");
-      node.setAttribute("d", part);
-    }
-    if (filled) node.setAttribute("class", "f");
-    svg.append(node);
-  }
-  return svg;
-}
-
-// A button with an icon before its label.
-const iconLabel = (name, label) => [icon(name), el("span", {}, label)];
-
 // The slim sliders fill up to their value (see style.css).
 function fillRange(input) {
   const min = Number(input.min) || 0;
@@ -136,8 +88,6 @@ function toast(text, { error = false } = {}) {
     setTimeout(() => t.remove(), 300);
   }, 2600);
 }
-
-for (const slot of document.querySelectorAll("[data-icon]")) slot.replaceWith(icon(slot.dataset.icon));
 
 function fmtTime(seconds) {
   if (!isFinite(seconds) || seconds < 0) return "0:00";

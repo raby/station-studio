@@ -1,6 +1,7 @@
-"""The new-version note on the page (static/js/, renderUpdate), run in
-Node: opened from its disk image, the Mac app can't update itself, so the
-note offers Move to Applications (the app's window moves it; see
+"""The new-version note on the page (station_appkit's page/updates.js,
+with Station Server's KIT from static/js/updates.js), run in Node: opened
+from its disk image, the Mac app can't update itself, so the note offers
+Move to Applications (the app's window moves it; see
 station_appkit/macmove.py) in place of Update now, and in a browser tab
 it says how to move it instead."""
 from __future__ import annotations
@@ -11,12 +12,16 @@ import shutil
 import subprocess
 
 import pytest
+from station_appkit.pagescript import KIT_DIR
 from station_server import pagescript
 
 
-def page_script() -> str:
-    """The page's script as the browser gets it: static/js/'s parts joined."""
-    return pagescript.PAGE.script().decode("utf-8")
+def kit() -> str:
+    """Station Server's KIT: what the shared new-version code needs of it."""
+    src = (pagescript.JS_DIR / "updates.js").read_text(encoding="utf-8")
+    found = re.search(r"^const KIT = \{.*?^\};\n", src, re.S | re.M)
+    assert found
+    return found.group(0)
 
 
 HARNESS = """
@@ -47,15 +52,9 @@ def _run(native: bool, steps: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node.js")
-    src = page_script()
-    parts = []
-    for name in ("el", "renderUpdate", "moveFirstText", "movedFirstSettingsText", "whatsNewNotes", "updateFailure",
-                 "updateStageText"):
-        found = re.search(rf"^function {name}\(.*?^}}\n", src, re.S | re.M)
-        assert found, name
-        parts.append(found.group(0))
-    script = HARNESS + f"const NATIVE = {str(native).lower()};\n" + "".join(parts) + steps
-    return json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    shared = [(KIT_DIR / f"{name}.js").read_text(encoding="utf-8") for name in ("helpers", "updates")]
+    script = HARNESS + f"const NATIVE = {str(native).lower()};\n" + "".join(shared) + kit() + steps
+    return json.loads(subprocess.run([node, "-e", script], capture_output=True, encoding="utf-8", check=True).stdout)
 
 
 def test_in_the_apps_window_the_note_moves_it_first():

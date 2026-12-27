@@ -511,5 +511,9 @@ tags and art are read by `station_player/tags.py`, the radio relay is
 and the UI is plain HTML / CSS / JS in `station_player/static/`. The
 page's script is one file per part of the page in `static/js/`, which the
 server joins, in the order `station_player/pagescript.py` lists them, and
-serves as `/app.js` (with a source map back to the files). There's no
-build step: edit a file and reload the page. A new file goes in that list.
+serves as `/app.js` (with a source map back to the files). Two of the
+parts are station-appkit's, the same in Station Server's page:
+`station_appkit/page/helpers.js` (`el()`, `icon()`) and `updates.js`
+(the new-version note, Settings' versions and Update now), which this
+page fits to itself with its `KIT` (in `library.js`). There's no build
+step: edit a file and reload the page. A new file goes in that list.
