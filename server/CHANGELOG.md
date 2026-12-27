@@ -8,6 +8,14 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Fixed
+
+- A SHOUTcast or Icecast server's port (and the test and second
+  servers') is checked as the station is saved: one past the end of the
+  range, 0, or not a number is said on the Server tab, where before it
+  was saved and only found as the station went on air. Stations saved
+  before keep their settings, and a backup from then still restores.
+
 ## [0.33.0] - 2026-12-26
 
 A station's page says where its weeks and music come from, and the downloaded app says why when it can't start.

@@ -1,4 +1,6 @@
+import json
 import os
+import re
 import time
 
 import pytest
@@ -78,3 +80,41 @@ def test_a_password_written_into_an_address_stays_on_this_computer():
     assert moved.server == "icecast://source@elsewhere.example.com:8000/live"  # not for another server
     assert address_password(st.also_server) == "also@pw" and without_password("shoutcast://h:1") == "shoutcast://h:1"
     assert not Station(server="icecast://h:1/x").to_json(secrets=False)["has_password"]
+
+
+# ---------- a server's address is checked as it's saved ----------
+
+
+@pytest.mark.parametrize("field, value, said", [
+    ("server", "shoutcast://radio.example.com:99999", "The server's port is a number from 1 to 65534"),
+    ("server", "shoutcast://radio.example.com:65535", "The server's port is a number from 1 to 65534"),  # its source is on 65536
+    ("server", "icecast://radio.example.com:0/classics", "The server's port is a number from 1 to 65535"),
+    ("server", "icecast://radio.example.com:abc/classics", "The server's port is a number from 1 to 65535"),
+    ("server", "icecast://radio.example.com/classics", "The server's port is a number from 1 to 65535"),
+    ("server", "icecast://:8000/classics", "The server's address is missing"),
+    ("test_server", "icecast://radio.example.com:70000/test", "The test server's port"),
+    ("also_server", "shoutcast://other.example.com:99999", "The second server's port"),
+])
+def test_a_server_that_cant_be_sent_to_isnt_saved(field, value, said):
+    data = {"name": "Rebirth Classics", "server": "icecast://radio.example.com:8000/classics", "also_password": "x",
+            field: value}
+    with pytest.raises(ValueError, match=re.escape(said)):
+        clean_station(data)
+
+
+def test_a_server_that_can_be_sent_to_is_saved():
+    st = clean_station({"name": "Rebirth Classics", "server": "shoutcast://radio.example.com:65534",
+                        "test_server": "icecast://radio.example.com:8000/test",
+                        "also_server": "icecast://source@other.example.com:1/x", "also_password": "hackme"})
+    assert st.server == "shoutcast://radio.example.com:65534" and st.also_server.endswith(":1/x")
+
+
+def test_one_saved_before_the_check_is_kept_from_the_settings_file(tmp_path):
+    """Left out, it would be gone: kept, it says what's wrong going on air."""
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.json").write_text(json.dumps({"stations": [
+        {"id": "abc123", "name": "Rebirth Classics", "server": "shoutcast://radio.example.com:99999"}]}))
+    store = ConfigStore(home)
+    assert [s.server for s in store.config.stations] == ["shoutcast://radio.example.com:99999"]
+    assert not store.warnings
