@@ -54,7 +54,7 @@ def _run(native: bool, steps: str):
         pytest.skip("needs Node.js")
     shared = [(KIT_DIR / f"{name}.js").read_text(encoding="utf-8") for name in ("helpers", "updates")]
     script = HARNESS + f"const NATIVE = {str(native).lower()};\n" + "".join(shared) + kit() + steps
-    return json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    return json.loads(subprocess.run([node, "-e", script], capture_output=True, encoding="utf-8", check=True).stdout)
 
 
 def test_in_the_apps_window_the_note_moves_it_first():

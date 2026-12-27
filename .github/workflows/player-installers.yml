@@ -119,7 +119,9 @@ jobs:
           # The page's script, joined from every file in static/js/ (one missing is a 500)
           # and station_appkit's page/ (bundled as data: the spec's KIT_PAGE).
           curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' http://127.0.0.1:8765/app.js | grep -q '^200 text/javascript'
-          curl -sS http://127.0.0.1:8765/app.js | grep -q 'station_appkit/page/updates.js'
+          # (Saved first: grep -q stopping early would cut curl off, which pipefail fails.)
+          curl -sS -o smoke-app.js http://127.0.0.1:8765/app.js
+          grep -q 'station_appkit/page/updates.js' smoke-app.js
           # The certificates bundled for https (stations, Find stations, updates).
           if [ "${{ matrix.kind }}" = mac ]; then
             test -f "build/dist/Station Player.app/Contents/Resources/certifi/cacert.pem" \

@@ -49,7 +49,7 @@ def run(steps: str, kit: str = "") -> object:
         mayUpdate: () => true, updateHelp: () => "Help.",
       };
     """
-    out = subprocess.run([node, "-e", FAKE_DOM + shared + kit + steps], capture_output=True, text=True)
+    out = subprocess.run([node, "-e", FAKE_DOM + shared + kit + steps], capture_output=True, encoding="utf-8")  # (not Windows' code page)
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 

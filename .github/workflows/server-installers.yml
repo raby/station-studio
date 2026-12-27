@@ -234,7 +234,9 @@ jobs:
           # The page's script, joined from every file in static/js/ (one missing is a 500)
           # and station_appkit's page/ (bundled as data: the spec's KIT_PAGE).
           curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' http://127.0.0.1:8771/app.js | grep -q '^200 text/javascript'
-          curl -sS http://127.0.0.1:8771/app.js | grep -q 'station_appkit/page/updates.js'
+          # (Saved first: grep -q stopping early would cut curl off, which pipefail fails.)
+          curl -sS -o smoke-app.js http://127.0.0.1:8771/app.js
+          grep -q 'station_appkit/page/updates.js' smoke-app.js
           # What lets the Dock window start Station Server when it isn't running.
           curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' http://127.0.0.1:8771/sw.js | grep -q '^200 text/javascript'
           curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' http://127.0.0.1:8771/offline.html | grep -q '^200 text/html'
