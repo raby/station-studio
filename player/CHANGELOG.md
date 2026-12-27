@@ -9,6 +9,9 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ### Fixed
 
+- Screen readers met the tuner as a slider with the station names'
+  buttons inside it, which a slider can't hold: the names are beside the
+  slider now, so both are read as what they are.
 - Small text that was too faint to read easily (section headings, the
   version, durations, hints) is a little stronger in both themes, and
   the light theme's orange a little deeper, so all text has the contrast
