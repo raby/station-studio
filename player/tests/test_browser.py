@@ -1,6 +1,7 @@
 """The player page in a real browser (Chromium via Playwright): gapless
-playback, the queue, resuming, library search, volume levelling and the
-new-version notice. Skipped when Playwright isn't installed."""
+playback, the queue, resuming, library search, volume levelling, the
+new-version notice, and every page checked with axe-core against WCAG 2.1
+AA. Skipped when Playwright isn't installed."""
 import json
 import math
 import re
@@ -19,15 +20,36 @@ import pytest
 # CI sets this so a broken browser install fails instead of skipping.
 REQUIRED = os.environ.get("STATION_PLAYER_REQUIRE_BROWSER") == "1"
 if REQUIRED:
+    import axe_playwright_python.sync_playwright as axe_api
     import playwright.sync_api as sync_api
 else:
     sync_api = pytest.importorskip("playwright.sync_api")
+    axe_api = pytest.importorskip("axe_playwright_python.sync_playwright")
 
 from station_player.config import ConfigStore  # noqa: E402
 from station_player.directory import Directory  # noqa: E402
 from station_player.server import PlayerApp, make_server  # noqa: E402
 
 RATE = 22050
+
+AXE = axe_api.Axe()
+# WCAG 2.1 A and AA, as Station Studio's web tests check (web/e2e/a11y.ts).
+WCAG_AA = {"runOnly": {"type": "tag", "values": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]},
+           "resultTypes": ["violations"]}
+
+
+def accessibility_problems(page) -> list[str]:
+    """What axe-core finds wrong on the page as it is now: each problem,
+    where, and for contrast the colours. Any impact counts (Studio's gate
+    takes serious and critical): there are none, and any new one is news."""
+    found = []
+    for v in AXE.run(page, options=WCAG_AA).response["violations"]:
+        for node in v["nodes"]:
+            colours = next((f" ({d['fgColor']} on {d['bgColor']}: {d['contrastRatio']}:1)"
+                            for c in node.get("any", []) if isinstance(d := c.get("data"), dict)
+                            and "contrastRatio" in d), "")
+            found.append(f"{v['impact']} {v['id']}: {v['help']} at {node['target']}{colours}")
+    return found
 
 
 def offline(url, user_agent, limit):
@@ -3042,3 +3064,65 @@ def test_backup_and_restore_in_settings(page, player, tmp_path):
     open_settings(page, "backup")
     assert page.locator("#backup-done").count() == 0
     assert not errors
+
+
+# ---------- every page, checked by axe-core ----------
+
+
+def test_every_page_passes_the_accessibility_checks_in_light_and_dark(page, player):
+    """axe-core against WCAG 2.1 AA (contrast, names, labels, roles…) on
+    every page, in both themes: Home, Radio, Discover, Up next, the clock,
+    Recordings, Help, a folder of music and a track playing, every Settings
+    tab, and ambient mode."""
+    problems = {}
+
+    def check(where):
+        if found := accessibility_problems(page):
+            problems[where] = found
+
+    for theme in ("light", "dark"):
+        open_settings(page, "general")
+        page.locator("#appearance").select_option(theme)
+        page.wait_for_function(f"() => document.documentElement.dataset.theme === '{theme}'")
+        for view in ("home", "radio", "discover", "upnext", "clock", "recordings", "help"):
+            page.locator(f".nav-item[data-view={view}]").click()
+            page.wait_for_function(f"() => S.view.type === '{view}'")
+            check(f"{theme}: {view}")
+        page.locator("#nav-folders .nav-item").first.click()
+        page.wait_for_selector("#view tbody tr")
+        check(f"{theme}: a folder")
+        page.locator("#view tbody tr").first.dblclick()
+        page.wait_for_function("() => !audio.paused")
+        check(f"{theme}: playing")
+        for tab in ("general", "music", "playback", "radio", "alarm", "remote", "car", "log", "backup"):
+            open_settings(page, tab)
+            check(f"{theme}: Settings › {tab}")
+        page.evaluate("openAmbient()")
+        page.wait_for_function("() => !document.querySelector('#ambient').hidden")
+        check(f"{theme}: ambient")
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => document.querySelector('#ambient').hidden")
+    assert problems == {}
+
+
+def test_the_phone_remote_passes_the_accessibility_checks(browser, player):
+    """The page a phone opens (Settings › Phone remote), in the phone's
+    light and dark."""
+    from station_player.remote import RemoteServer
+    app = player[0]
+    app.store.config.remote = True
+    app.store.config.remote_token = app.store.config.remote_token or "test-token"
+    remote = RemoteServer(app, 0, host="127.0.0.1")
+    try:
+        for scheme in ("light", "dark"):
+            ctx = browser.new_context(color_scheme=scheme)
+            phone = ctx.new_page()
+            errors = []
+            phone.on("pageerror", lambda e: errors.append(str(e)))
+            phone.goto(f"http://127.0.0.1:{remote.port}/r/{app.store.config.remote_token}/")
+            phone.get_by_text("Test FM").wait_for()  # its station list, drawn
+            assert accessibility_problems(phone) == [], scheme
+            assert not errors, errors
+            ctx.close()
+    finally:
+        remote.stop()

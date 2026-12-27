@@ -485,6 +485,9 @@ uv run python -m pytest
 
 `tests/test_browser.py` drives the page in Chromium and is skipped unless
 Chromium is there: `uv run python -m playwright install chromium` once.
+It also checks every page and the phone remote, in light and dark, with
+axe-core against WCAG 2.1 AA (contrast, labels, names, roles), as Station
+Studio's web tests do.
 
 ### Releasing
 

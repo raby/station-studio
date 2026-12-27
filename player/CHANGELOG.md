@@ -7,6 +7,13 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Fixed
+
+- Small text that was too faint to read easily (section headings, the
+  version, durations, hints) is a little stronger in both themes, and
+  the light theme's orange a little deeper, so all text has the contrast
+  WCAG asks for (4.5:1).
+
 ## [0.34.0] - 2026-12-26
 
 Ambient mode's trees are softer firs, and the downloaded app says why when it can't start.

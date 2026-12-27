@@ -10,6 +10,11 @@ CONTRIBUTING, "Releasing").
 
 ### Fixed
 
+- Small text that was too faint to read easily (section headings, the
+  version, durations, hints) is a little stronger in both themes, and
+  the light theme's orange a little deeper, so all text has the contrast
+  WCAG asks for (4.5:1). The ON AIR pill is dark on its red in the dark
+  theme.
 - A SHOUTcast or Icecast server's port (and the test and second
   servers') is checked as the station is saved: one past the end of the
   range, 0, or not a number is said on the Server tab, where before it
