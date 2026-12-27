@@ -560,6 +560,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .tracks tbody tr.drop-before td { box-shadow: inset 0 2px 0 var(--accent); }
 .tracks tbody tr.drop-after td { box-shadow: inset 0 -2px 0 var(--accent); }
 .tracks tbody tr.dragging { opacity: .45; }
+/* Settings › Radio: your stations in order (cards, as Settings' other lists), each on the tuner
+   or not, its number there, its name's side, and its arrows. */
+.tuner-list { list-style: none; margin: 0; padding: 0; }
+.settings li.tuner-row {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) 2.5ch auto auto; align-items: center; gap: 10px;
+  padding: 6px 8px 6px 10px; word-break: normal;
+}
+.tuner-row .check { align-items: center; min-width: 0; }
+.tuner-row .check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tuner-row .grip { display: flex; color: var(--faint); cursor: grab; }
+.tuner-row .grip svg { width: 18px; height: 18px; }
+.tuner-preset { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.tuner-row .moves { display: flex; gap: 4px; }
+.tuner-row.dragging { opacity: .45; }
+.tuner-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.tuner-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+@media (max-width: 560px) {
+  .settings li.tuner-row { grid-template-columns: 18px minmax(0, 1fr) 2.5ch auto; }
+  .tuner-row .moves { grid-column: 2 / -1; }
+}
 .track-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
 .track-menu .menu-label { color: var(--muted); font-size: 12px; padding: 4px 10px 2px; }
 .rec-status {
@@ -856,6 +876,15 @@ svg.analogue.huge { width: min(62vh, 78vw); height: auto; }
   transition: left .35s cubic-bezier(.3, .7, .2, 1); pointer-events: none;
 }
 .tuner-dial.tuning .tuner-needle { transition: none; }
+/* Arranging: the name dragged follows the pointer; a bar marks where it'll go, and on which side. */
+.tuner-dial.arranging, .tuner-dial.arranging .tuner-name { cursor: grabbing; }
+.tuner-name.moving { z-index: 2; color: var(--text); background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.tuner-name.moving.away { opacity: .55; }  /* let go here, and it stays where it was */
+.tuner-drop {
+  position: absolute; top: 8px; height: 30px; width: 4px; margin-left: -2px; border-radius: 2px;
+  background: var(--accent); pointer-events: none;
+}
+.tuner-drop.low { top: auto; bottom: 8px; }
 @media (prefers-reduced-motion: reduce) { .tuner-needle { transition: none; } }
 
 /* Ambient mode: a scene filling the screen, its controls fading away. */
