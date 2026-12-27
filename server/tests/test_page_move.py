@@ -1,4 +1,4 @@
-"""The new-version note on the page (static/app.js renderUpdate), run in
+"""The new-version note on the page (static/js/, renderUpdate), run in
 Node: opened from its disk image, the Mac app can't update itself, so the
 note offers Move to Applications (the app's window moves it; see
 station_appkit/macmove.py) in place of Update now, and in a browser tab
@@ -9,11 +9,16 @@ import json
 import re
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
+from station_server import pagescript
 
-APP_JS = Path(__file__).resolve().parent.parent / "station_server" / "static" / "app.js"
+
+def page_script() -> str:
+    """The page's script as the browser gets it: static/js/'s parts joined."""
+    return pagescript.PAGE.script().decode("utf-8")
+
+
 HARNESS = """
 class Node {
   constructor(name) { this.name = name; this.kids = []; this.attrs = {}; this.on = {}; }
@@ -42,7 +47,7 @@ def _run(native: bool, steps: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node.js")
-    src = APP_JS.read_text(encoding="utf-8")
+    src = page_script()
     parts = []
     for name in ("el", "renderUpdate", "moveFirstText", "movedFirstSettingsText", "whatsNewNotes", "updateFailure",
                  "updateStageText"):

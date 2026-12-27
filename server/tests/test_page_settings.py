@@ -1,4 +1,4 @@
-"""Settings' tabs on the page (static/app.js renderSettings), run in Node:
+"""Settings' tabs on the page (static/js/, renderSettings), run in Node:
 General first (with what were Start-up and Updates) and Backup last, as in
 Station Player and Station Studio; a link to a tab General took in (the Mac
 app's Check for Updates… asks for "updates") opens General, at Updates."""
@@ -8,11 +8,16 @@ import json
 import re
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
+from station_server import pagescript
 
-APP_JS = Path(__file__).resolve().parent.parent / "station_server" / "static" / "app.js"
+
+def page_script() -> str:
+    """The page's script as the browser gets it: static/js/'s parts joined."""
+    return pagescript.PAGE.script().decode("utf-8")
+
+
 HARNESS = """
 class Node {
   constructor(name) { this.name = name; this.kids = []; this.attrs = {}; this.on = {}; }
@@ -60,7 +65,7 @@ def _run(steps: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node.js")
-    src = APP_JS.read_text(encoding="utf-8")
+    src = page_script()
     parts = []
     for name in ("el", "renderSettings"):
         found = re.search(rf"^function {name}\(.*?^}}\n", src, re.S | re.M)

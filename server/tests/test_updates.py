@@ -9,7 +9,7 @@ import urllib.request
 import pytest
 
 from station_server import __main__ as cli
-from station_server import __version__, selfupdate, updates
+from station_server import __version__, pagescript, selfupdate, updates
 from station_server.config import ConfigStore
 from station_server.desktop import Login
 from station_server.onair import ServerApp
@@ -95,7 +95,7 @@ def test_state_says_what_a_problem_report_needs(tmp_path, monkeypatch):
 
 
 def test_help_offers_a_problem_report():
-    app_js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    app_js = pagescript.PAGE.script().decode("utf-8")  # the page's script, as served
     assert 'h2("Report a problem")' in app_js and "...reportHelp()" in app_js
 
 
@@ -192,7 +192,7 @@ def test_a_station_server_link_starts_it_in_the_background():
 
 def test_help_opens_the_other_two_apps():
     # Help › Getting started › The other Station apps: their …://open links.
-    app_js = (STATIC_DIR / "app.js").read_bytes()
+    app_js = pagescript.PAGE.script()  # the page's script, as served
     assert b'href: "station-studio://open"' in app_js and b'href: "station-player://open"' in app_js
     assert b"https://raby.github.io/station-studio/which-app/" in app_js
 

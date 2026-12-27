@@ -1882,12 +1882,12 @@ def make_handler(app: PlayerApp):
                 self.wfile.write(body)
 
         def _serve_static(self, path: str, head_only: bool):
-            if path in ("/app.js", pagescript.MAP_URL):  # joined from static/js/
-                try:
-                    body = pagescript.script() if path == "/app.js" else pagescript.source_map()
-                except (OSError, UnicodeDecodeError) as exc:  # a broken install
-                    return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, f"Part of the page is missing: {exc}")
-                return self._send_static(body, _STATIC_TYPES[".js" if path == "/app.js" else ".json"], head_only)
+            try:
+                joined = pagescript.PAGE.serve(path)  # /app.js and its map, joined from static/js/
+            except (OSError, UnicodeDecodeError) as exc:  # a broken install
+                return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, f"Part of the page is missing: {exc}")
+            if joined is not None:
+                return self._send_static(*joined, head_only)
             name = "index.html" if path in ("/", "") else path.lstrip("/")
             target = (STATIC_DIR / name).resolve()
             if not target.is_relative_to(STATIC_DIR.resolve()) or not target.is_file():

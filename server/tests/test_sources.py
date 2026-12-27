@@ -13,13 +13,16 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-
 from conftest import station_export, write_wav
+from station_server import pagescript
 from station_server.playlist import load_queue
 from station_server.sources import music_places, shown, weeks_source
 from test_app import api, exports  # noqa: F401 (fixtures)
 
-APP_JS = Path(__file__).resolve().parent.parent / "station_server" / "static" / "app.js"
+
+def page_script() -> str:
+    """The page's script as the browser gets it: static/js/'s parts joined."""
+    return pagescript.PAGE.script().decode("utf-8")
 
 
 def P(text: str) -> str:
@@ -179,7 +182,7 @@ def test_on_air_its_the_week_playing_and_the_folder_isnt_looked_at_every_poll(ap
     assert [(w["week"], w["now"], "at" in w) for w in got] == [(12, True, False), (13, False, True)]
 
 
-# ---------- the line on the page (static/app.js sourceFacts) ----------
+# ---------- the line on the page (static/js/, sourceFacts) ----------
 
 
 DOM = """
@@ -198,7 +201,7 @@ def page(steps: str):
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node.js")
-    src = APP_JS.read_text(encoding="utf-8")
+    src = page_script()
     parts = [re.search(rf"^function {name}\(.*?^}}\n", src, re.S | re.M).group(0) for name in ("el", "sourceFacts")]
     return json.loads(subprocess.run([node, "-e", DOM + "".join(parts) + steps], capture_output=True, text=True,
                                      encoding="utf-8", check=True).stdout)

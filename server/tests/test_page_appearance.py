@@ -1,4 +1,4 @@
-"""Settings › General › Appearance on the page (static/app.js setState), run in
+"""Settings › General › Appearance on the page (static/js/, setState), run in
 Node: it follows what the app says, also from another window, but not on
 a phone (Phone access follows the phone), and not from a poll that was
 asked for before this window's own change (that would put the old
@@ -9,11 +9,16 @@ import json
 import re
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
+from station_server import pagescript
 
-APP_JS = Path(__file__).resolve().parent.parent / "station_server" / "static" / "app.js"
+
+def page_script() -> str:
+    """The page's script as the browser gets it: static/js/'s parts joined."""
+    return pagescript.PAGE.script().decode("utf-8")
+
+
 HARNESS = """
 const S = {};
 const shown = [];
@@ -27,7 +32,7 @@ def _run(steps: str) -> list:
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node.js")
-    src = APP_JS.read_text(encoding="utf-8")
+    src = page_script()
     changed = re.search(r"^let appearanceChangedAt = .*;\n", src, re.M)
     set_state = re.search(r"^function setState\(.*?^}\n", src, re.S | re.M)
     assert changed and set_state
