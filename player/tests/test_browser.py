@@ -989,10 +989,18 @@ def test_bands_switch_the_tuner_between_tags(page, player):
     page.locator("#station-tags .chip", has_text="weather").click()
     sync_api.expect(page.locator(".tuner-empty")).to_have_text("None of the weather stations are on the tuner.")
     sync_api.expect(switch).to_be_visible()
-    # Unpicked: no switch.
+    # A band no station has now is listed, ticked, to let go of.
+    for st in app.store.config.stations:
+        st["tags"] = [t for t in st.get("tags", []) if t != "jazz"]
+    page.evaluate("loadState()")
     open_settings(page, "radio")
+    gone = page.locator(".band-checks").get_by_role("checkbox", name="jazz (no stations have it now)", exact=True)
+    sync_api.expect(gone).to_be_checked()
+    gone.uncheck()
+    page.wait_for_function("() => S.lib.config.tuner_bands.join() === 'News'")
+    sync_api.expect(page.locator(".band-checks").get_by_text("jazz")).to_have_count(0)
+    # Unpicked: no switch.
     page.locator(".band-checks").get_by_role("checkbox", name="News", exact=True).uncheck()
-    page.locator(".band-checks").get_by_role("checkbox", name="jazz", exact=True).uncheck()
     page.wait_for_function("() => S.lib.config.tuner_bands.length === 0")
     page.locator(".nav-item[data-view=radio]").click()
     sync_api.expect(page.locator(".tuner-bands")).to_have_count(0)

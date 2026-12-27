@@ -449,10 +449,15 @@ function tunerSettings() {
 }
 
 // Settings › Radio: which of your stations' tags are bands on the tuner.
+// A band no station has now is listed too, ticked, so it can be let go
+// (kept, it'd be a band again as soon as a station had that tag).
 function bandSettings() {
-  const tags = [...stationTags().keys()].sort((a, b) => a.localeCompare(b));
   const picked = S.lib.config.tuner_bands || [];
   const isBand = (t) => picked.some((b) => b.toLowerCase() === t.toLowerCase());
+  const had = [...stationTags().keys()];
+  const gone = picked.filter((b) => !had.some((t) => t.toLowerCase() === b.toLowerCase()));
+  const tags = [...had, ...gone].sort((a, b) => a.localeCompare(b));
+  const label = (t) => (gone.includes(t) ? `${t} (no stations have it now)` : t);
   const change = (tag) => async (on) => {
     const bands = on ? [...picked, tag] : picked.filter((b) => b.toLowerCase() !== tag.toLowerCase());
     try {
@@ -468,7 +473,7 @@ function bandSettings() {
       "Like a radio's FM and AM buttons, bands switch the tuner between groups of your stations: each tag you tick is a band, ",
       "its dial the stations with that tag, and All is all of them. Choosing a band shows its stations' cards too, as the tag buttons on the Radio page do."),
     tags.length
-      ? el("div", { class: "checks band-checks" }, tags.map((t, i) => checkbox(`band-${i}`, t, isBand(t), change(t))))
+      ? el("div", { class: "checks band-checks" }, tags.map((t, i) => checkbox(`band-${i}`, label(t), isBand(t), change(t))))
       : el("p", { class: "help" }, "Give your stations tags (edit a station on the Radio page) to make bands of them."));
 }
 
