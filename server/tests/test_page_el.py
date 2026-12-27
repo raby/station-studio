@@ -8,11 +8,16 @@ import json
 import re
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
+from station_server import pagescript
 
-APP_JS = Path(__file__).resolve().parent.parent / "station_server" / "static" / "app.js"
+
+def page_script() -> str:
+    """The page's script as the browser gets it: static/js/'s parts joined."""
+    return pagescript.PAGE.script().decode("utf-8")
+
+
 # Just enough of a document for el(): elements that remember their children.
 FAKE_DOM = """
 class Node { constructor(name) { this.name = name; this.kids = []; } append(c) { this.kids.push(c); } setAttribute() {} addEventListener() {} }
@@ -23,10 +28,9 @@ const document = {
 """
 
 
-def _el_source(page: Path) -> str:
-    src = page.read_text(encoding="utf-8")
+def _el_source(src: str) -> str:
     match = re.search(r"^function el\(.*?^}\n", src, re.S | re.M)
-    assert match, page
+    assert match, "no el() in the page script"
     return match.group(0)
 
 
@@ -34,7 +38,7 @@ def test_el_puts_in_elements_from_lists_inside_lists():
     node = shutil.which("node")
     if not node:
         pytest.skip("needs Node.js")
-    script = FAKE_DOM + _el_source(APP_JS) + """
+    script = FAKE_DOM + _el_source(page_script()) + """
 const tab = [el("p"), [el("h3"), el("p"), [el("button")]], null, "words", el("p")];
 const root = el("div", {}, tab);
 console.log(JSON.stringify(root.kids.map((k) => k.name === "#text" ? k.text : k.name)));

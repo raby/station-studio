@@ -36,7 +36,7 @@ from station_player.setup import Picker, PickerBusy, PickerFailed, PickerUnavail
 from station_appkit import backup as kit
 from station_appkit import changelog
 
-from station_server import __version__
+from station_server import __version__, pagescript
 from station_server.listen import TooManyListeners
 from station_server.live import lan_addresses
 from station_server.onair import ServerApp
@@ -231,6 +231,12 @@ def make_handler(app: ServerApp, picker: Picker, quit, remote: bool = False,
                 })
             if path == "/":
                 path = "/index.html"
+            try:
+                joined = pagescript.PAGE.serve(path)  # /app.js and its map, joined from static/js/
+            except (OSError, UnicodeDecodeError) as exc:  # a broken install
+                return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, f"Part of the page is missing: {exc}")
+            if joined is not None:
+                return self._send(*joined)
             target = (STATIC_DIR / path.lstrip("/")).resolve()
             if STATIC_DIR.resolve() not in target.parents or not target.is_file():
                 return self._error(HTTPStatus.NOT_FOUND, "Not found")

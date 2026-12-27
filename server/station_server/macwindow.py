@@ -51,7 +51,7 @@ class ServerAppWindow(_mac.StationAppWindow):
         except Exception as exc:  # noqa: BLE001 - only a nudge for macOS
             logger.info("Could not ask about the local network: %s", exc)
 
-    # The page's views (app.js `go`), as its sidebar has them.
+    # The page's views (`go`, in static/js/station.js), as its sidebar has them.
     @objc.python_method
     def appMenus(self) -> list:
         return [("Go", [
