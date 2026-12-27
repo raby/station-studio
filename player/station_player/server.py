@@ -39,7 +39,7 @@ from station_appkit import macmove
 from station_appkit import report as problem_report
 from station_appkit.selfupdate import install_kind
 
-from station_player.config import MAX_RECENT, clean_alarm, clean_alarms, clean_prefs, clean_tags
+from station_player.config import MAX_RECENT, TUNER_SIDES, clean_alarm, clean_alarms, clean_prefs, clean_tags
 from station_player.directory import Directory, DirectoryError
 from station_player.httperrors import closing_errors
 from station_player.logos import FEED_NAME as FEED_LOGO_NAME
@@ -1394,12 +1394,16 @@ class PlayerApp:
             cfg.recent_stations.clear()
         self._prune_logos()
 
-    def update_station(self, url: str, name=None, new_url=None, tags=None, tuner=None, feed=None) -> None:
+    def update_station(self, url: str, name=None, new_url=None, tags=None, tuner=None, feed=None,
+                       side=None) -> None:
         """Rename a station, change its address, its tags, whether it's on
-        the tuner and/or its what's-on feed (None leaves each as it is).
-        Raises LookupError for an unknown station."""
+        the tuner, where its name sits there ("above", "below", or "auto":
+        taking turns) and/or its what's-on feed (None leaves each as it
+        is). Raises LookupError for an unknown station."""
         if tuner is not None and not isinstance(tuner, bool):
             raise ValueError("tuner must be true or false")
+        if side is not None and side not in (*TUNER_SIDES, "auto"):
+            raise ValueError("side must be above, below or auto")
         if name is not None:
             name = str(name).strip()
             if not name:
@@ -1440,6 +1444,10 @@ class PlayerApp:
                 station.pop("tuner", None)
             elif tuner is False:
                 station["tuner"] = False
+            if side == "auto":
+                station.pop("side", None)
+            elif side is not None:
+                station["side"] = side
             if feed is not None:
                 station["feed"] = feed
 
@@ -2007,7 +2015,7 @@ def make_handler(app: PlayerApp):
                 elif path == "/api/stations/update":
                     try:
                         app.update_station(str(data.get("url", "")), data.get("name"), data.get("new_url"),
-                                           data.get("tags"), data.get("tuner"), data.get("feed"))
+                                           data.get("tags"), data.get("tuner"), data.get("feed"), data.get("side"))
                     except LookupError:
                         return self._error(HTTPStatus.NOT_FOUND, "No such station")
                 elif path == "/api/stations/move":

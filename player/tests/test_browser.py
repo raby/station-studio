@@ -789,25 +789,29 @@ def test_choose_the_stations_on_the_tuner(page, player):
     app = player[0]
     app.store.config.stations = [{"name": f"Station {i}", "url": f"http://127.0.0.1:9/{i}"} for i in range(4)]
     page.reload()
+
+    def tick(name):
+        return page.get_by_role("checkbox", name=name, exact=True)
+
     page.locator(".nav-item[data-view=radio]").click()
     dial = page.locator(".tuner")
     sync_api.expect(dial).to_contain_text("Station 1")
     open_settings(page, "radio")
-    page.get_by_label("Station 1").uncheck()
-    sync_api.expect(page.get_by_label("Station 1")).to_be_focused()
+    tick("Station 1").uncheck()
+    sync_api.expect(tick("Station 1")).to_be_focused()
     assert app.store.config.stations[1]["tuner"] is False
     page.locator(".nav-item[data-view=radio]").click()
     sync_api.expect(dial).not_to_contain_text("Station 1")
     sync_api.expect(page.locator(".card", has_text="Station 1")).to_be_visible()  # its card stays
     # Fewer than two on it: no tuner at all.
     open_settings(page, "radio")
-    page.get_by_label("Station 2").uncheck()
-    page.get_by_label("Station 3").uncheck()
+    tick("Station 2").uncheck()
+    tick("Station 3").uncheck()
     page.locator(".nav-item[data-view=radio]").click()
     sync_api.expect(dial).to_have_count(0)
     open_settings(page, "radio")
-    page.get_by_label("Station 1").check()
-    sync_api.expect(page.get_by_label("Station 1")).to_be_focused()  # put back once it's saved
+    tick("Station 1").check()
+    sync_api.expect(tick("Station 1")).to_be_focused()  # put back once it's saved
     for _ in range(50):  # the save may still be on its way
         if "tuner" not in app.store.config.stations[1]:
             break
@@ -816,6 +820,106 @@ def test_choose_the_stations_on_the_tuner(page, player):
     # Saved settings keep it.
     from station_player.config import config_from_json
     assert config_from_json(app.store.config.to_json()).stations[2]["tuner"] is False
+
+
+def tuner_names(page):
+    return page.locator("#tuner .tuner-name").evaluate_all("(ns) => ns.map((n) => n.textContent)")
+
+
+def tuner_sides(page):
+    return page.locator("#tuner .tuner-name").evaluate_all("(ns) => ns.map((n) => n.classList.contains('low') ? 'below' : 'above')")
+
+
+def drag(page, source, x, y):
+    """Drag with the mouse from the middle of `source` to (x, y), in steps."""
+    box = source.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(x, y, steps=8)
+    page.mouse.up()
+
+
+def test_dragging_a_name_along_the_dial_moves_its_station(page, player):
+    app = player[0]
+    app.store.config.stations = [{"name": n, "url": f"http://127.0.0.1:9/{n}", "tags": t}
+                                 for n, t in (("Alpha", ["jazz"]), ("Bravo", ["talk"]), ("Charlie", ["jazz"]),
+                                              ("Delta", ["jazz"]))]
+    page.reload()
+    page.locator(".nav-item[data-view=radio]").click()
+    assert tuner_names(page) == ["Alpha", "Bravo", "Charlie", "Delta"]
+    assert tuner_sides(page) == ["above", "below", "above", "below"]  # taking turns, as before
+    dial = page.locator("#tuner").bounding_box()
+    scale = page.locator(".tuner-scale").bounding_box()
+    above = scale["y"] - 22
+    # Alpha to the third spot, staying above: the marker shows where, and nothing tunes.
+    alpha = page.locator(".tuner-name", has_text="Alpha")
+    box = alpha.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(dial["x"] + dial["width"] * 0.6, above, steps=8)
+    drop = page.locator("#tuner-drop")
+    sync_api.expect(drop).to_be_visible()
+    assert drop.evaluate("(d) => d.style.left") == "62.5%" and "low" not in (drop.get_attribute("class") or "")
+    page.mouse.up()
+    sync_api.expect(page.locator("#tuner .tuner-name").nth(2)).to_have_text("Alpha")
+    assert [s["name"] for s in app.store.config.stations] == ["Bravo", "Charlie", "Alpha", "Delta"]
+    assert "side" not in app.store.config.stations[2]  # above is where its turn puts it: still Automatic
+    sync_api.expect(page.locator("#tuner-drop")).to_be_hidden()
+    assert page.evaluate("S.mode") != "radio"  # a drag doesn't tune
+    sync_api.expect(page.locator(".card").first).to_contain_text("Bravo")  # the cards follow
+    # Delta across the scale: its name below → above, set as Above (its turn says below).
+    delta = page.locator(".tuner-name", has_text="Delta")
+    box = delta.bounding_box()
+    drag(page, delta, box["x"] + box["width"] / 2, above)
+    page.wait_for_function("() => S.lib.stations[3].side === 'above'")
+    assert tuner_sides(page)[3] == "above"
+    assert app.store.config.stations[3]["side"] == "above"
+    # Shown by tag, the dial's the jazz stations: Delta to the front goes before Charlie in the list.
+    page.locator("#station-tags .chip", has_text="jazz").click()
+    assert tuner_names(page) == ["Charlie", "Alpha", "Delta"]
+    dial = page.locator("#tuner").bounding_box()
+    drag(page, page.locator(".tuner-name", has_text="Delta"), dial["x"] + dial["width"] * 0.1, above)
+    page.wait_for_function("() => S.lib.stations.map((s) => s.name).join() === 'Bravo,Delta,Charlie,Alpha'")
+    assert tuner_names(page) == ["Delta", "Charlie", "Alpha"]
+    # A click still tunes.
+    page.locator(".tuner-name", has_text="Charlie").click()
+    page.wait_for_function("() => S.station && S.station.name === 'Charlie'")
+
+
+def test_settings_arranges_the_tuner_with_arrows_sides_and_dragging(page, player):
+    app = player[0]
+    app.store.config.stations = [{"name": n, "url": f"http://127.0.0.1:9/{n}"} for n in ("Alpha", "Bravo", "Charlie")]
+    page.reload()
+    open_settings(page, "radio")
+    rows = page.locator("#tuner-list li")
+    sync_api.expect(rows).to_have_count(3)
+    sync_api.expect(page.locator("#tuner-list .tuner-preset")).to_have_text(["1", "2", "3"])
+    # Down with the keyboard, which stays on the button.
+    page.get_by_role("button", name="Move Alpha down").focus()
+    page.keyboard.press("Enter")
+    sync_api.expect(page.get_by_role("button", name="Move Alpha down")).to_be_focused()
+    sync_api.expect(page.locator("#tuner-list .check span")).to_have_text(["Bravo", "Alpha", "Charlie"])
+    assert [s["name"] for s in app.store.config.stations] == ["Bravo", "Alpha", "Charlie"]
+    sync_api.expect(page.get_by_role("button", name="Move Bravo up")).to_be_disabled()
+    # Where a name sits: Below, and back to Automatic.
+    side = page.get_by_label("Where Charlie's name sits on the tuner")
+    side.select_option("below")
+    page.wait_for_function("() => S.lib.stations[2].side === 'below'")
+    sync_api.expect(page.get_by_label("Where Charlie's name sits on the tuner")).to_be_focused()
+    page.locator(".nav-item[data-view=radio]").click()
+    assert tuner_sides(page) == ["above", "below", "below"]
+    open_settings(page, "radio")
+    page.get_by_label("Where Charlie's name sits on the tuner").select_option("auto")
+    page.wait_for_function("() => !('side' in S.lib.stations[2])")
+    # Off the tuner: no number, and no side to choose.
+    page.get_by_role("checkbox", name="Alpha", exact=True).uncheck()
+    sync_api.expect(page.locator("#tuner-list .tuner-preset")).to_have_text(["1", "", "2"])
+    sync_api.expect(page.get_by_label("Where Alpha's name sits on the tuner")).to_be_disabled()
+    # Dragging a row: Charlie to the top.
+    page.locator("#tuner-list li", has_text="Charlie").locator(".grip").drag_to(
+        page.locator("#tuner-list li", has_text="Bravo"), target_position={"x": 40, "y": 3})
+    sync_api.expect(page.locator("#tuner-list .check span")).to_have_text(["Charlie", "Bravo", "Alpha"])
+    assert [s["name"] for s in app.store.config.stations] == ["Charlie", "Bravo", "Alpha"]
 
 
 def test_the_bars_controls_dont_run_into_each_other_on_a_narrow_window(page):

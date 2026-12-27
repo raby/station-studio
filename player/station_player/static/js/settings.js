@@ -436,6 +436,11 @@ function syncUpdateSettings() {
 
 // Which of your stations sit on the Radio page's tuner dial.
 const onTuner = (st) => st.tuner !== false;
+const TUNER_SIDES = [["auto", "Automatic"], ["above", "Above the dial"], ["below", "Below the dial"]];
+
+// Settings › Radio: your stations in their order (the tuner's, and the
+// Radio page's), which of them sit on the dial, and where each one's
+// name goes. A station moves by dragging its row, or with Up and Down.
 function tunerSettings() {
   const stations = S.lib.stations || [];
   const change = (st) => async (on) => {
@@ -446,14 +451,112 @@ function tunerSettings() {
       renderErrors(err.message);
     }
   };
+  const setSide = async (st, side) => {
+    try {
+      await loadState(await api("/api/stations/update", { url: st.url, side }, { quiet: true }));
+      renderView();
+      $(`#tuner-list li[data-url="${CSS.escape(st.url)}"] select`)?.focus();
+    } catch (err) {
+      renderErrors(err.message);
+    }
+  };
+  let preset = 0;
+  const rows = stations.map((st, i) => {
+    const on = onTuner(st);
+    if (on) preset += 1;
+    return el("li", { class: "tuner-row", "data-index": i, "data-url": st.url, draggable: "true" },
+      el("span", { class: "grip", title: "Drag to move" }, icon("grip")),
+      checkbox(`tuner-${i}`, st.name, on, change(st)),
+      el("span", { class: "tuner-preset", title: on ? `Number ${preset} on the tuner` : null }, on ? String(preset) : ""),
+      el("select", {
+        "aria-label": `Where ${st.name}'s name sits on the tuner`, disabled: !on || null,
+        onchange: (e) => setSide(st, e.target.value),
+      }, TUNER_SIDES.map(([v, label]) => el("option", { value: v, selected: (st.side || "auto") === v || null }, label))),
+      el("div", { class: "moves" },
+        el("button", {
+          type: "button", class: "btn icon-only move-up", disabled: i === 0 || null, "aria-label": `Move ${st.name} up`,
+          title: "Up", onclick: () => moveStationTo(st, i - 1, "up"),
+        }, icon("up")),
+        el("button", {
+          type: "button", class: "btn icon-only move-down", disabled: i === stations.length - 1 || null,
+          "aria-label": `Move ${st.name} down`, title: "Down", onclick: () => moveStationTo(st, i + 1, "down"),
+        }, icon("down"))));
+  });
+  const list = el("ol", { class: "tuner-list", id: "tuner-list", "aria-label": "Your stations, in order" }, rows);
+  dragStations(list, stations);
   return el("section", {},
     el("h2", {}, "On the tuner"),
     el("p", { class: "help" },
       "The dial across the top of the Radio page. Tick the stations you want on it; the rest still have their cards below it. ",
-      "They sit in the order of your stations, numbered 1, 2, 3… like a car radio's presets: press a number to tune to one. Change the order with Up and Down when you edit a station. The tuner shows once two or more are ticked."),
-    stations.length
-      ? el("div", { class: "checks tuner-checks" }, stations.map((st, i) => checkbox(`tuner-${i}`, st.name, onTuner(st), change(st))))
-      : el("p", { class: "help" }, "Add stations on the Radio page first."));
+      "They're numbered 1, 2, 3… like a car radio's presets: press a number to tune to one. The tuner shows once two or more are ticked."),
+    el("p", { class: "help" },
+      "Drag a station, or use its arrows, to change the order (the Radio page's too), or drag its name along the dial itself. ",
+      "Each name sits above or below the dial: Automatic takes turns with the one before it. On the dial, drag a name across it to put it on the other side."),
+    stations.length ? list : el("p", { class: "help" }, "Add stations on the Radio page first."));
+}
+
+// Move one of your stations to position `to` (0 is first), saying so,
+// and keep the keyboard where it was: on the same arrow, or the other.
+async function moveStationTo(st, to, way) {
+  try {
+    await loadState(await api("/api/stations/move", { url: st.url, to }, { quiet: true }));
+    renderView();
+    announce(`${st.name} moved to number ${to + 1} of your stations`);
+    if (!way) return;
+    const row = `#tuner-list li[data-url="${CSS.escape(st.url)}"]`;
+    const again = $(`${row} .move-${way}`);
+    (again && !again.disabled ? again : $(`${row} .moves button:not([disabled])`))?.focus();
+  } catch (err) {
+    renderErrors(err.message);
+  }
+}
+
+// Drag a row of Settings › Radio's list to a new place (as playlists'
+// rows are: dragToReorder).
+function dragStations(list, stations) {
+  let from = null;
+  const clear = () => {
+    for (const r of list.querySelectorAll(".drop-before, .drop-after")) r.classList.remove("drop-before", "drop-after");
+  };
+  const spot = (e) => {
+    const li = e.target.closest("li[data-index]");
+    if (!li) return null;
+    const box = li.getBoundingClientRect();
+    return { li, after: e.clientY > box.top + box.height / 2 };
+  };
+  list.addEventListener("dragstart", (e) => {
+    const li = e.target.closest("li[data-index]");
+    if (!li || e.target.closest("select, button, input")) { e.preventDefault(); return; }
+    from = Number(li.dataset.index);
+    li.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", stations[from].name);
+  });
+  list.addEventListener("dragover", (e) => {
+    if (from === null) return;
+    const at = spot(e);
+    if (!at) return;
+    e.preventDefault();
+    clear();
+    at.li.classList.add(at.after ? "drop-after" : "drop-before");
+  });
+  list.addEventListener("dragleave", (e) => { if (!list.contains(e.relatedTarget)) clear(); });
+  list.addEventListener("drop", (e) => {
+    const at = spot(e);
+    clear();
+    if (from === null || !at) return;
+    e.preventDefault();
+    let to = Number(at.li.dataset.index) + (at.after ? 1 : 0);
+    if (to > from) to -= 1;
+    const start = from;
+    from = null;
+    if (to !== start) moveStationTo(stations[start], to);
+  });
+  list.addEventListener("dragend", () => {
+    from = null;
+    clear();
+    for (const r of list.querySelectorAll(".dragging")) r.classList.remove("dragging");
+  });
 }
 
 function playbackSection() {

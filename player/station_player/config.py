@@ -138,6 +138,11 @@ def clean_tags(value) -> list[str]:
     return out
 
 
+# Where a station's name sits on the tuner dial, when it's set: otherwise
+# the names take turns, each on the other side from the one before.
+TUNER_SIDES = ("above", "below")
+
+
 def _stations(value) -> list[dict]:
     """[{"name", "url"}] pairs, keeping a logo name and tags where there are some."""
     if not isinstance(value, list):
@@ -153,6 +158,8 @@ def _stations(value) -> list[dict]:
                 st["tags"] = tags
             if v.get("tuner") is False:  # left off the Radio page's tuner dial
                 st["tuner"] = False
+            if v.get("side") in TUNER_SIDES:  # its name above or below the dial; none: taking turns
+                st["side"] = v["side"]
             feed = v.get("feed")  # what's on, from its Station Server (whatson.py); "" once taken off
             if isinstance(feed, str) and (not feed or feed.startswith(("http://", "https://"))):
                 st["feed"] = feed
