@@ -123,7 +123,8 @@ class Station:
 _FIELDS = {f.name for f in fields(Station)}
 
 
-def clean_station(data: dict, existing: Station | None = None, *, passwords_needed: bool = True) -> Station:
+def clean_station(data: dict, existing: Station | None = None, *, passwords_needed: bool = True,
+                  check_addresses: bool = True) -> Station:
     """A Station from settings or the page, with every field checked.
     Raises ValueError with a message for the page. Not `passwords_needed`
     (reading the settings file, which a backup without its passwords may
@@ -198,16 +199,20 @@ def clean_station(data: dict, existing: Station | None = None, *, passwords_need
     if not isinstance(st.shows, list):
         raise ValueError("Shows must be a list")
     st.shows = [Show.parse(x).to_json() for x in st.shows]
-    for addr in (st.server, st.test_server):
+    for addr, which in ((st.server, "The server"), (st.test_server, "The test server")):
         if addr and not re.match(r"^(shoutcast|icecast|serve)://", addr, re.I):
             raise ValueError("The server address starts shoutcast://, icecast:// or serve://")
         if addr and addr.lower().startswith("serve://"):
             _check_serve(addr, st)
+        elif addr and check_addresses:
+            _check_send(addr, which)
     if st.test_server and st.test_server == st.server:
         raise ValueError("The test stream must be a different stream from the live one")
     if st.also_server:
         if not re.match(r"^(shoutcast|icecast)://", st.also_server, re.I):
             raise ValueError("The second server is a SHOUTcast or Icecast server")
+        if check_addresses:
+            _check_send(st.also_server, "The second server")
         if same_server(st.also_server, st.server) or same_server(st.also_server, st.test_server):
             raise ValueError("The second server must be a different stream from the live one and the test one")
         if not st.also_password and not address_password(st.also_server) and passwords_needed:
@@ -252,6 +257,25 @@ def serve_port(addr: str) -> int | None:
     """The port of a serve:// address (streaming from this computer)."""
     m = re.match(r"^serve://[^:/?]*:(\d+)", addr or "", re.I)
     return int(m.group(1)) if m else None
+
+
+def _check_send(addr: str, which: str) -> None:
+    """A SHOUTcast or Icecast address that can be sent to: a host, and a
+    port in range. Said as it's saved, on the form's Server tab ("server" is
+    in each message), rather than found as the station goes on air.
+    Settings read from the file or a backup aren't checked (a station
+    there with a bad port would be left out): it says so going on air."""
+    parsed = urllib.parse.urlsplit(addr)
+    try:
+        port = parsed.port
+    except ValueError:  # not a number, or past 65535
+        port = None
+    # A SHOUTcast source connects to the port above the listeners' (senders.py).
+    top = 65534 if parsed.scheme.lower() == "shoutcast" else 65535
+    if not parsed.hostname:
+        raise ValueError(f"{which}'s address is missing")
+    if port is None or not 1 <= port <= top:
+        raise ValueError(f"{which}'s port is a number from 1 to {top}, like 8000")
 
 
 def _check_serve(addr: str, st: Station) -> None:
@@ -489,7 +513,7 @@ class ConfigStore:
             if not isinstance(raw, dict):
                 continue
             try:
-                cfg.stations.append(clean_station(raw, passwords_needed=False))
+                cfg.stations.append(clean_station(raw, passwords_needed=False, check_addresses=False))
             except ValueError as exc:
                 self.warnings.append(f"A station in the settings was left out: {exc}")
         return cfg

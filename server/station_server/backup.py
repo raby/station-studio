@@ -184,7 +184,7 @@ def read(upload: Path) -> kit.Contents:
                 raise ValueError("another station has the same id")
             if sid:  # (one without is given a new id)
                 ids.add(sid)
-            clean_station(raw, passwords_needed=False)
+            clean_station(raw, passwords_needed=False, check_addresses=False)
         except ValueError as exc:
             name = raw.get("name") if isinstance(raw, dict) else None
             raise BackupError(f"A station in that backup ({name or 'without a name'}) can't be read: {exc}") from exc

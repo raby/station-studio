@@ -454,3 +454,19 @@ def test_no_backup_while_one_is_restored(api):  # noqa: F811
     with api.app._restoring:
         status, body, _ = raw(api, "GET", "/api/backup")
     assert status == 409 and b"being restored" in body
+
+
+def test_a_backup_with_a_server_saved_before_its_port_was_checked_restores(api):  # noqa: F811
+    """Saving checks a server's port now; a backup from before may hold one
+    that's wrong. It restores (and says what's wrong going on air), rather
+    than refusing the whole backup."""
+    app = api.app
+    sid = a_station(api, live=False, live_password="", presenters=[], also_server="")
+    app.config.station(sid).server = "shoutcast://stream.example.com:99999"  # as saved before the check
+    app.store.save()
+    blob, _ = download(api)
+    status, got = upload(api, blob)
+    assert status == 200, got
+    status, done = restore(api, got["id"])
+    assert status == 200, done
+    assert app.config.station(sid).server == "shoutcast://stream.example.com:99999"
