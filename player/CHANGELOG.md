@@ -14,6 +14,11 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
   Radio lists your stations in order, to drag or move with arrows, with
   Above, Below or Automatic (taking turns, as before) for each name.
   Moving a station moves it on the Radio page and its number key too.
+- Bands on the tuner, like a radio's FM and AM buttons: tick tags as
+  bands in Settings › Radio, and a band switch on the tuner moves
+  between their dials, each the stations with that tag, and All. The
+  number keys tune within the band, and choosing one shows its cards,
+  in step with the tag buttons.
 
 ### Fixed
 
