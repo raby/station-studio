@@ -90,7 +90,7 @@ jobs:
 
   server:
     name: station-server (pytest)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright's Chromium doesn't support ubuntu-latest (26.04) yet
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -103,14 +103,18 @@ jobs:
           activate-environment: true  # `python` is .venv's
       - name: install
         # ffmpeg does the decoding and encoding; the end-to-end tests need it.
+        # Playwright drives the page in Chromium (tests/test_browser.py).
         timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           scripts/ci_install_ffmpeg.sh
           uv sync --locked --package station-server
+          python -m playwright install --with-deps chromium
       - name: pytest
         working-directory: server
+        env:
+          STATION_SERVER_REQUIRE_BROWSER: '1'
         run: python -m pytest -q
 
   oldest-python:
@@ -149,6 +153,8 @@ jobs:
         run: python -m pytest -q
       - name: Station Server
         working-directory: server
+        env:
+          STATION_SERVER_REQUIRE_BROWSER: '1'
         run: python -m pytest -q
 
   server-desktop:
