@@ -461,4 +461,7 @@ python -m pytest -q
 
 The tests run without ffmpeg, skipping the end-to-end ones; with ffmpeg
 installed they also play real audio through fake SHOUTcast and Icecast
-servers.
+servers. `tests/test_browser.py` drives the page in Chromium (adding and
+editing a station, going on air from the page, Settings and Help) and is
+skipped unless Chromium is there: `uv run python -m playwright install
+chromium` once.

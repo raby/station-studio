@@ -1758,6 +1758,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "playwright" },
     { name = "pytest" },
     { name = "pytest-github-actions-annotate-failures" },
 ]
@@ -1777,6 +1778,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "playwright", specifier = ">=1.56,<1.57" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-github-actions-annotate-failures", specifier = ">=0.4.2" },
 ]
