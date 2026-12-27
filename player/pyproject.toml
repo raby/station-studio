@@ -28,8 +28,10 @@ dependencies = ["station-appkit>=1.9.0"]
 dev = [
     "pytest>=8.0",
     "pytest-github-actions-annotate-failures>=0.4.2",
-    # tests/test_browser.py drives the page in Chromium.
+    # tests/test_browser.py drives the page in Chromium, and checks it with
+    # axe-core (bundled in axe-playwright-python).
     "playwright>=1.56,<1.57",
+    "axe-playwright-python>=0.1.10,<0.2",
 ]
 # The Mac and Windows apps (PyInstaller; packaging/).
 installer = [

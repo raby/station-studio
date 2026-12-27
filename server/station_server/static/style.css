@@ -11,7 +11,7 @@
   --border-strong: #363c47;
   --text: #eef0f3;
   --muted: #9aa1ad;
-  --faint: #6c7380;
+  --faint: #818792;  /* 4.5:1 or more on every panel (WCAG AA): the browser tests check it */
   --accent: #f5a524;
   --accent-strong: #ffbb52;
   --accent-soft: rgba(245, 165, 36, .13);
@@ -20,6 +20,7 @@
   --danger-soft: rgba(255, 122, 112, .12);
   --ok: #43d08f;
   --ok-soft: rgba(67, 208, 143, .12);
+  --on-signal: #16100e;  /* text on a solid --danger or --ok (the ON AIR pill) */
   --row-hover: rgba(255, 255, 255, .04);
   --row-active: rgba(245, 165, 36, .10);
   --shadow: 0 12px 32px rgba(0, 0, 0, .45);
@@ -37,16 +38,17 @@
   --border: #e5e3dd;
   --border-strong: #d2cfc7;
   --text: #1c1c1a;
-  --muted: #686661;
-  --faint: #94918a;
-  --accent: #b8600a;
-  --accent-strong: #9a4f05;
+  --muted: #5c5a55;
+  --faint: #6a6863;  /* 4.5:1 or more, as dark's; muted stays a step darker */
+  --accent: #a25409;  /* as text, and under white text, 4.5:1 or more */
+  --accent-strong: #874504;
   --accent-soft: rgba(196, 109, 0, .10);
   --accent-text: #ffffff;
   --danger: #c2372b;
   --danger-soft: rgba(194, 55, 43, .08);
-  --ok: #1d8f5a;
+  --ok: #197a4c;
   --ok-soft: rgba(29, 143, 90, .10);
+  --on-signal: #ffffff;
   --row-hover: rgba(0, 0, 0, .035);
   --row-active: rgba(196, 109, 0, .09);
   --shadow: 0 12px 32px rgba(40, 30, 10, .14);
@@ -268,8 +270,8 @@ table.tracks { width: 100%; border-collapse: collapse; }
   text-transform: uppercase; letter-spacing: .08em; padding: 3px 10px 3px 8px; border-radius: 99px;
   background: var(--panel-2); color: var(--muted); margin-bottom: 6px;
 }
-.status-pill.on { background: var(--danger); color: #fff; }
-.status-pill.on .dot { background: #fff; box-shadow: none; animation: pulse 1.6s ease-in-out infinite; }
+.status-pill.on { background: var(--danger); color: var(--on-signal); }
+.status-pill.on .dot { background: var(--on-signal); box-shadow: none; animation: pulse 1.6s ease-in-out infinite; }
 .status-pill.starting, .status-pill.stopping, .status-pill.waiting { background: var(--accent-soft); color: var(--accent); }
 .status-pill.error { background: var(--danger-soft); color: var(--danger); }
 .status-pill.on.rehearsal { background: var(--ok); }

@@ -1,8 +1,9 @@
 """Station Server's page in a real browser (Chromium via Playwright), as
 Station Player's is: a new server's first screen, adding and editing a
 station through its form, going on air from the page and back off,
-Settings and Help, the play log, light and dark, and the new-version
-notice. Skipped when Playwright isn't installed (CI installs it and sets
+Settings and Help, the play log, light and dark, the new-version notice,
+and every page checked with axe-core against WCAG 2.1 AA. Skipped when
+Playwright isn't installed (CI installs it and sets
 STATION_SERVER_REQUIRE_BROWSER, so a broken install fails instead)."""
 from __future__ import annotations
 
@@ -14,9 +15,11 @@ import pytest
 
 REQUIRED = os.environ.get("STATION_SERVER_REQUIRE_BROWSER") == "1"
 if REQUIRED:
+    import axe_playwright_python.sync_playwright as axe_api
     import playwright.sync_api as sync_api
 else:
     sync_api = pytest.importorskip("playwright.sync_api")
+    axe_api = pytest.importorskip("axe_playwright_python.sync_playwright")
 
 from conftest import FFMPEG, station_export, write_wav  # noqa: E402
 from station_server.config import ConfigStore  # noqa: E402
@@ -25,6 +28,32 @@ from station_server.onair import ServerApp  # noqa: E402
 from station_server.web import make_server  # noqa: E402
 
 needs_ffmpeg = pytest.mark.skipif(not FFMPEG, reason="needs ffmpeg")
+
+AXE = axe_api.Axe()
+# WCAG 2.1 A and AA, as Station Studio's web tests check (web/e2e/a11y.ts).
+WCAG_AA = {"runOnly": {"type": "tag", "values": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]},
+           "resultTypes": ["violations"]}
+
+
+def accessibility_problems(page) -> list[str]:
+    """What axe-core finds wrong on the page as it is now: each problem,
+    where, and for contrast the colours. Any impact counts (Studio's gate
+    takes serious and critical): there are none, and any new one is news."""
+    found = []
+    for v in AXE.run(page, options=WCAG_AA).response["violations"]:
+        for node in v["nodes"]:
+            colours = next((f" ({d['fgColor']} on {d['bgColor']}: {d['contrastRatio']}:1)"
+                            for c in node.get("any", []) if isinstance(d := c.get("data"), dict)
+                            and "contrastRatio" in d), "")
+            found.append(f"{v['impact']} {v['id']}: {v['help']} at {node['target']}{colours}")
+    return found
+
+
+def themed(page, app, theme, ready="S.state"):
+    """The page in light or dark, as Settings › General would set it."""
+    app.config.appearance = theme
+    page.reload()
+    page.wait_for_function(f"() => ({ready}) && document.documentElement.dataset.theme === '{theme}'")
 
 
 @pytest.fixture(scope="module")
@@ -160,6 +189,11 @@ def test_on_air_from_the_page_and_back_off(page, server, exports, icecast, monke
     page.locator("#nav-stations .dot.on[aria-label='On air']").wait_for()  # its dot, said to a screen reader
     page.wait_for_function("() => /Track \\d/.test(document.querySelector('#view .panel.now')?.textContent || '')",
                            timeout=10000)
+    # On air, in light and dark: the ON AIR pill, the playing row of the running order.
+    for theme in ("light", "dark"):
+        themed(page, app, theme, "S.state && S.state.stations[0].state === 'on'")
+        view.locator(".panel.now").wait_for()
+        assert accessibility_problems(page) == [], theme
 
     view.get_by_role("button", name="Take off air").click()
     view.get_by_role("button", name="Go on air").wait_for(timeout=10000)
@@ -290,6 +324,7 @@ def test_from_a_phone_it_only_watches_listens_and_goes_on_and_off_air(page, serv
     for hidden in ("[data-view=new]", "[data-view=settings]", "#btn-quit"):
         assert sidebar.locator(hidden).is_hidden(), hidden
     assert sidebar.locator("[data-view=help]").is_visible()
+    assert accessibility_problems(page) == []
 
 
 def test_the_dock_menus_add_a_station_opens_the_form(page, server):
@@ -298,3 +333,61 @@ def test_the_dock_menus_add_a_station_opens_the_form(page, server):
     page.wait_for_function("() => S.view.type === 'new'")
     assert page.get_by_label("Name", exact=True).is_visible()
     assert page.evaluate("location.search") == ""  # put back to /, so a reload doesn't open it again
+
+
+# ---------- every page, checked by axe-core ----------
+
+
+def test_every_page_passes_the_accessibility_checks_in_light_and_dark(page, server, exports, icecast):
+    """axe-core against WCAG 2.1 AA (contrast, names, labels, roles…) on
+    every page and tab, in both themes: a new server, a station's page and
+    its Edit form, Settings, Help and the play log."""
+    app, _ = server
+    problems = {}
+
+    def check(where):
+        if found := accessibility_problems(page):
+            problems[where] = found
+
+    def tabs(label, where):
+        bar = page.locator(f".tabs[aria-label='{label}'] [role=tab]")
+        for tab_id in [bar.nth(i).get_attribute("id") for i in range(bar.count())]:
+            page.locator(f"#{tab_id}").click()
+            check(f"{where} › {tab_id[4:]}")
+
+    for theme in ("light", "dark"):
+        themed(page, app, theme)
+        check(f"{theme}: a new server")
+        page.locator("#view").get_by_role("button", name="Add a station").click()
+        tabs("Station settings", f"{theme}: Add a station")
+        nav(page, "settings")
+        tabs("Settings pages", f"{theme}: Settings")
+        nav(page, "help")
+        tabs("Help pages", f"{theme}: Help")
+        nav(page, "log")
+        check(f"{theme}: Play log")
+    a_station(app, exports, icecast, live=True, live_password="letmein")
+    for theme in ("light", "dark"):
+        themed(page, app, theme, "S.state && S.view.type === 'station'")
+        check(f"{theme}: a station")
+        page.locator("#view").get_by_role("button", name="Edit").click()
+        tabs("Station settings", f"{theme}: Edit")
+    assert problems == {}
+
+
+def test_a_server_port_that_cant_be_used_is_said_on_the_server_tab(page, server):
+    """As #216 checks it in clean_station: here on the page, saved from the
+    Station tab."""
+    app, _ = server
+    page.locator("#view").get_by_role("button", name="Add a station").click()
+    page.get_by_label("Name", exact=True).fill("Rebirth Classics")
+    page.locator("#tab-server").click()
+    page.get_by_label("Type").first.select_option("shoutcast")
+    page.get_by_label("Address").first.fill("radio.example.com")
+    page.get_by_label("Port", exact=True).first.fill("99999")
+    page.get_by_label("Source password").first.fill("hackme")
+    page.locator("#tab-station").click()
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.wait_for_function("() => document.querySelector('#tab-server')?.getAttribute('aria-selected') === 'true'")
+    assert "The server's port is a number from 1 to 65534" in page.locator("#form-msg").inner_text()
+    assert app.config.stations == []

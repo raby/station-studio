@@ -464,4 +464,6 @@ installed they also play real audio through fake SHOUTcast and Icecast
 servers. `tests/test_browser.py` drives the page in Chromium (adding and
 editing a station, going on air from the page, Settings and Help) and is
 skipped unless Chromium is there: `uv run python -m playwright install
-chromium` once.
+chromium` once. They also check every page, in light and dark, with
+axe-core against WCAG 2.1 AA (contrast, labels, names, roles), as Station
+Studio's web tests do.
