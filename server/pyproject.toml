@@ -26,6 +26,8 @@ dependencies = ["station-player>=0.20", "station-appkit>=1.9.0"]
 dev = [
     "pytest>=8.0",
     "pytest-github-actions-annotate-failures>=0.4.2",
+    # tests/test_browser.py drives the page in Chromium (as Station Player's).
+    "playwright>=1.56,<1.57",
 ]
 installer = [
     "pyinstaller>=6.10,<7",
