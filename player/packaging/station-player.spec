@@ -11,7 +11,12 @@ import sys
 import tomllib
 from pathlib import Path
 
+import station_appkit
+
 HERE = Path(SPECPATH)
+# station_appkit's parts of the page (its helpers and new-version UI): a
+# data folder of its, which PyInstaller doesn't bring with the code.
+KIT_PAGE = Path(station_appkit.__file__).parent / "page"
 ROOT = HERE.parent
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
 STATIC = ROOT / "station_player" / "static"
@@ -22,7 +27,7 @@ MAC = sys.platform == "darwin"
 a = Analysis(
     [str(HERE / "launcher.py")],
     pathex=[str(ROOT)],
-    datas=[(str(STATIC), "station_player/static")],
+    datas=[(str(STATIC), "station_player/static"), (str(KIT_PAGE), "station_appkit/page")],
     excludes=["tkinter", "unittest", "pydoc", "test"],
 )
 pyz = PYZ(a.pure)

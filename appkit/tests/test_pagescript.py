@@ -90,3 +90,28 @@ def test_a_part_missing_is_an_error_not_half_a_page(page):
     (page.js_dir / "views.js").unlink()
     with pytest.raises(OSError):
         page.serve("/app.js")
+
+
+def test_the_map_holds_each_parts_text_for_the_developer_tools(page):
+    source_map = json.loads(page.source_map())
+    assert source_map["sourcesContent"] == [text for _, text in page.texts()]
+    assert source_map["sourcesContent"][2] == "// ---------- start-up\nrender();\n"
+
+
+def test_appkit_parts_come_from_station_appkit_and_are_named_so(tmp_path):
+    (tmp_path / "core.js").write_text("const S = {};\n", encoding="utf-8")
+    page = PageScript(tmp_path, ("core", "appkit/helpers", "appkit/updates"))
+    names = [name for name, _ in page.texts()]
+    assert names == [f"{tmp_path.name}/core.js", "appkit/helpers.js", "appkit/updates.js"]
+    assert page.texts()[1][1] == (pagescript.KIT_DIR / "helpers.js").read_text(encoding="utf-8")
+    # Not served on their own: the map carries them.
+    assert page.serve("/appkit/helpers.js") is None
+
+
+def test_appkits_page_parts_are_its_shared_helpers_and_update_code():
+    files = sorted(p.name for p in pagescript.KIT_DIR.glob("*.js"))
+    assert files == ["helpers.js", "updates.js"]
+    for name in files:
+        first = (pagescript.KIT_DIR / name).read_text(encoding="utf-8").splitlines()[0]
+        # Each says where it's from, in the joined page (and its heading).
+        assert first.startswith("// ---------- shared: ") and f"station_appkit/page/{name}" in first

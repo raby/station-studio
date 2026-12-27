@@ -20,6 +20,9 @@ CONTRIBUTING, "Releasing").
   range, 0, or not a number is said on the Server tab, where before it
   was saved and only found as the station went on air. Stations saved
   before keep their settings, and a backup from then still restores.
+- While Station Server restarts into a new version after Update now,
+  its page says so ("Restarting Station Server… opens here by itself")
+  where it stayed on "Installing…" until the new version opened.
 
 ## [0.33.0] - 2026-12-26
 

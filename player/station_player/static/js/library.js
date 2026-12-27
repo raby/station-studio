@@ -32,122 +32,22 @@ function renderErrors(extra) {
   box.hidden = all.length === 0 && !goneLine;
 }
 
-// "A new version is out", until dismissed for that version; while
-// updating, how far it's got.
-function renderUpdate() {
-  const box = $("#update");
-  const latest = S.lib.update;
-  const u = S.lib.updating;
-  if (u && u.stage !== "failed") {
-    box.replaceChildren(el("div", {}, updateStageText(u)));
-    box.hidden = false;
-    return;
-  }
-  if (!latest || store("dismissed-update") === latest) {
-    box.hidden = true;
-    return;
-  }
-  const move = S.lib.move_first;
-  box.replaceChildren(...[  // (replaceChildren would show a null as "null")
-    el("div", {}, `Station Player ${latest} is out.`),
-    move ? el("div", { class: "help" }, moveFirstText()) : null,
-    whatsNewNotes(S.lib.update_notes),
-    u && u.stage === "failed" && u.version === latest ? updateFailure(u) : null,
-    el("div", { class: "row" },
-      !move ? el("button", { type: "button", class: "btn small primary", onclick: () => startUpdate(latest) }, "Update now")
-        : NATIVE ? el("button", { type: "button", class: "btn small primary", onclick: () => tellApp("move") }, "Move to Applications")
-          : null,
-      el("button", {
-        type: "button", class: "btn small",
-        onclick: () => { store("dismissed-update", latest); renderUpdate(); },
-      }, "Not now")),
-  ].filter(Boolean));
-  box.hidden = false;
-}
-
-// Opened from its disk image (or macOS's copy of a download), the Mac app
-// can't update itself: it moves into Applications first (the app asks,
-// then moves and reopens; station_appkit/macmove.py).
-function moveFirstText() {
-  return NATIVE
-    ? "Move it into Applications first: it can't update from its disk image or Downloads."
-    : "To update, quit Station Player, drag it into your Applications folder and open it from there.";
-}
-
-// The same, for Settings › General, with or without a new version out.
-function movedFirstSettingsText() {
-  return "Station Player is open from its disk image or Downloads, where Update now and start at login can't work."
-    + (NATIVE ? "" : " Quit Station Player, drag it into your Applications folder and open it from there.");
-}
-
-// What the new version (and any between) changes, from its release notes:
-// folded away under "What's new" until asked for.
-function whatsNewNotes(releases) {
-  if (!releases || !releases.length) return null;
-  const several = releases.length > 1;
-  return el("details", { class: "update-notes", open: S.notesOpen || false,
-                         ontoggle: (e) => { S.notesOpen = e.currentTarget.open; } },
-    el("summary", {}, "What's new"),
-    el("div", { class: "update-notes-body" }, releases.map((r) => el("div", { class: "update-release" },
-      several ? el("div", { class: "update-version" }, r.version) : null,
-      ...r.intro.map((t) => el("p", {}, t)),
-      el("ul", {}, r.groups.flatMap((g) => g.items).map((t) => el("li", {}, t)))))));
-}
-
-function updateStageText(u) {
-  if (u.stage === "downloading") return `Downloading Station Player ${u.version}… ${u.percent || 0}%`;
-  if (u.stage === "installing") return `Installing Station Player ${u.version}…`;
-  return `Restarting Station Player… ${u.version} opens here by itself.`;
-}
-
-function updateFailure(u) {
-  return el("div", { class: "update-failed", role: "alert" }, u.error, " ",
-    el("a", { href: u.page, target: "_blank", rel: "noopener" }, "Download it yourself"), ".");
-}
-
-// Update now: the player downloads and installs the new version, quits,
-// and the new one starts; this page waits for it and reloads into it.
-async function startUpdate(version) {
-  if (S.lib.move_first) {
-    if (NATIVE) tellApp("move");
-    return;
-  }
-  if (activeRecordings().length && !confirm("Updating stops your recordings (what's recorded so far is saved). Update now?")) return;
-  const from = S.lib.version;
-  try {
-    await loadState(await api("/api/update", { version }, { quiet: true }));
-  } catch (err) {
-    toast(err.message, { error: true });
-    return;
-  }
-  announce(`Updating Station Player to ${version}`);
-  if (S.view.type === "settings") renderView();
-  const until = Date.now() + 10 * 60 * 1000;
-  while (Date.now() < until) {
-    await new Promise((r) => setTimeout(r, 1000));
-    let state = null;
-    try {
-      const res = await fetch("/api/state");
-      if (res.ok) state = await res.json();
-    } catch { /* restarting */ }
-    if (!state) {
-      S.lib.updating = { ...(S.lib.updating || { version }), stage: "restarting" };
-      renderUpdate();
-      continue;
-    }
-    if (state.version !== from) {
-      location.reload();
-      return;
-    }
-    S.lib.updating = state.updating;
-    renderUpdate();
-    if (S.view.type === "settings") syncUpdateSettings();
-    if (!state.updating || state.updating.stage === "failed") return;
-  }
-  S.lib.updating = { version, stage: "failed", page: `https://github.com/raby/station-studio/releases/tag/player-v${version}`,
-    error: "Station Player didn't come back after updating. Open it again from Applications or the Start menu." };
-  renderUpdate();
-}
+// What the shared new-version note, Settings' versions and Update now
+// (station_appkit/page/updates.js) need of Station Player.
+const KIT = {
+  name: "Station Player",
+  tag: "player-v",
+  // Installed with pip, it updates itself with pip: it always can.
+  state: () => S.lib && { ...S.lib, can_update: true },
+  apply: (state) => loadState(state),
+  remember: store,
+  mayUpdate: () => !activeRecordings().length
+    || confirm("Updating stops your recordings (what's recorded so far is saved). Update now?"),
+  updateHelp: (state) => (state.bundled
+    ? "Updating downloads the new version from Station Player's GitHub page, checks it's the genuine file, and restarts Station Player. Your stations, playlists and settings are kept."
+    : "Updating runs pip to install the new version, then restarts Station Player. Your stations, playlists and settings are kept."),
+  said: announce,
+};
 
 // Run a settings action from a button; failures show in the error box.
 async function act(path, body, done = "Done") {
