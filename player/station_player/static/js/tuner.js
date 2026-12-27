@@ -98,8 +98,11 @@ function tuner(stations, bands = []) {
     }, stationArt(st, "glyph"), el("span", { class: "tuner-label" }, st.name)), spot(i), Math.min(48, 200 / n))),
     // Where a name being dragged would go.
     el("span", { class: "tuner-drop", id: "tuner-drop", hidden: true }));
-  const dial = el("div", {
-    class: "tuner-dial", id: "tuner", role: "slider", tabindex: 0, "aria-label": "Tuner",
+  // The slider (for the keyboard and screen readers) is a layer of the
+  // dial under the names, not the dial itself: a slider can't hold
+  // buttons, and the names are buttons to click.
+  const slider = el("div", {
+    class: "tuner-slider", id: "tuner-slider", role: "slider", tabindex: 0, "aria-label": "Tuner",
     "aria-valuemin": 1, "aria-valuemax": n,
     onkeydown: (e) => {
       const i = tunedIndex();
@@ -108,6 +111,9 @@ function tuner(stations, bands = []) {
       e.preventDefault();
       tuneTo(Math.max(0, Math.min(n - 1, i < 0 && to < 0 ? 0 : to)));
     },
+  });
+  const dial = el("div", {
+    class: "tuner-dial", id: "tuner",
     onpointerdown: (e) => {
       if (e.button !== 0 || e.target.closest(".tuner-name")) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -118,7 +124,7 @@ function tuner(stations, bands = []) {
     onpointermove: (e) => { if (TUNE.drag) dragTo(e); },
     onpointerup: (e) => endDrag(e, true),
     onpointercancel: (e) => endDrag(e, false),
-  }, scale, names, el("div", { class: "tuner-needle", id: "tuner-needle" }));
+  }, scale, slider, names, el("div", { class: "tuner-needle", id: "tuner-needle" }));
   queueMicrotask(() => { syncTuner(); syncTunerFit(); });
   TUNE.fit?.disconnect();
   if (window.ResizeObserver) {
@@ -312,8 +318,9 @@ function syncTuner() {
   const needle = $("#tuner-needle");
   needle.hidden = i < 0;
   if (i >= 0) needle.style.left = `${((i + 0.5) / n) * 100}%`;
-  dial.setAttribute("aria-valuenow", String(Math.max(1, i + 1)));
-  dial.setAttribute("aria-valuetext", i >= 0 ? TUNE.stations[i].name : "Not tuned");
+  const slider = $("#tuner-slider");
+  slider.setAttribute("aria-valuenow", String(Math.max(1, i + 1)));
+  slider.setAttribute("aria-valuetext", i >= 0 ? TUNE.stations[i].name : "Not tuned");
   for (const b of document.querySelectorAll("#tuner [data-url]")) {
     b.classList.remove("near");
     b.classList.toggle("on", i >= 0 && b.dataset.url === TUNE.stations[i].url);

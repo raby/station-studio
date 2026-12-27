@@ -234,9 +234,11 @@ def test_tuner_tunes_between_stations_and_the_wave_moves(page, player, tone_stat
     app.store.config.stations = [{"name": n, "url": f"{tone_station}?{i}"} for i, n in enumerate(["One FM", "Two FM", "Three FM"])]
     page.evaluate("loadState()")
     page.locator(".nav-item[data-view=radio]").click()
-    tuner = page.locator("#tuner")
+    tuner = page.get_by_role("slider", name="Tuner")
     sync_api.expect(tuner).to_have_attribute("aria-valuetext", "Not tuned")
     sync_api.expect(page.locator("#tuner-needle")).to_be_hidden()
+    # (The page-wide accessibility check's station is one, too few for a tuner: so here.)
+    assert not accessibility_problems(page)
     page.locator(".tuner-name", has_text="Two FM").click()
     page.wait_for_function("() => S.mode === 'radio' && !audio.paused && audio === radioRelay", timeout=10000)
     sync_api.expect(tuner).to_have_attribute("aria-valuetext", "Two FM")
