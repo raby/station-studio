@@ -10,7 +10,10 @@
 #
 # If a download job fails (the Apple Silicon runner sometimes sits
 # queued until cancelled), use "Re-run failed jobs" on the run: the
-# draft is kept and the release is published once they pass.
+# draft is kept and the release is published once they pass. Run it
+# again from the start instead (or "Re-run all jobs") and the draft that
+# run left is made again from the start: a draft has no tag, so nothing
+# else goes.
 #
 # Tags are `studio-v*`, never `v*`, so this can't trigger publish.yml
 # (the PyPI release, which stays tag-driven), and `player-v*` releases
@@ -57,8 +60,14 @@ jobs:
             echo "ERROR: pyproject.toml says $VERSION but station_studio/__init__.py says $PKG." >&2
             exit 1
           fi
-          if gh release view "studio-v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "ERROR: release studio-v$VERSION already exists. Bump the version first (or, for a draft left by a failed run, re-run that run's failed jobs)." >&2
+          DRAFT=$(gh release view "studio-v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$DRAFT" = true ]; then
+            # Left by an earlier run that stopped short of publishing it (a
+            # download job failed): not released, so made again from the start.
+            echo "studio-v$VERSION is a draft left by an earlier run: making it again."
+            gh release delete "studio-v$VERSION" --repo "$GITHUB_REPOSITORY" --yes
+          elif [ "$DRAFT" = false ]; then
+            echo "ERROR: studio-v$VERSION is already released. Bump the version first." >&2
             exit 1
           fi
           # A new release needs its changelog section: say so now, not after the tests.

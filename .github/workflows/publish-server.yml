@@ -10,7 +10,9 @@
 #
 # If a download job fails (the Apple Silicon runner sometimes sits queued
 # until cancelled), use "Re-run failed jobs" on the run: the draft is kept
-# and the release is published once they pass.
+# and the release is published once they pass. Run it again from the
+# start instead (or "Re-run all jobs") and the draft that run left is
+# made again from the start: a draft has no tag, so nothing else goes.
 #
 # Tick "Also publish to PyPI" to put the same version on pypi.org
 # (`pipx install station-server`). Run again with the box ticked for a
@@ -73,13 +75,19 @@ jobs:
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if gh release view "server-v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          DRAFT=$(gh release view "server-v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$DRAFT" = true ]; then
+            # Left by an earlier run that stopped short of publishing it (a
+            # download job failed): not released, so made again from the start.
+            echo "server-v$VERSION is a draft left by an earlier run: making it again."
+            gh release delete "server-v$VERSION" --repo "$GITHUB_REPOSITORY" --yes
+          elif [ "$DRAFT" = false ]; then
             if [ "${{ inputs.pypi }}" = true ]; then
               echo "server-v$VERSION is already released: only publishing it to PyPI."
               echo "exists=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "ERROR: release server-v$VERSION already exists. Bump the version first (or, for a draft left by a failed run, re-run that run's failed jobs)." >&2
+            echo "ERROR: server-v$VERSION is already released. Bump the version first." >&2
             exit 1
           fi
           # A new release needs its changelog section: say so now, not after the tests.
@@ -200,7 +208,10 @@ jobs:
     name: publish to pypi.org
     # After the GitHub release is out, so pip users and app users get a
     # version at the same time.
-    if: always() && inputs.pypi && needs.release.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+    # Only once the GitHub release is out: published by this run, or out
+    # already (then publish is skipped). Not when publish was skipped because
+    # a download failed: the release is still a draft, with no files to take.
+    if: always() && inputs.pypi && needs.release.result == 'success' && (needs.publish.result == 'success' || needs.release.outputs.exists == 'true')
     needs: [release, publish]
     runs-on: ubuntu-latest
     environment:
