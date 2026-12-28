@@ -7,6 +7,10 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-28
+
+Arrange the tuner and give it bands, like a radio's FM and AM, with text that's easier to read and a tuner screen readers can use.
+
 ### Added
 
 - Arrange the tuner: drag a station's name along the dial to move it,

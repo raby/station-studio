@@ -1703,7 +1703,7 @@ wheels = [
 
 [[package]]
 name = "station-appkit"
-version = "1.9.0"
+version = "1.10.0"
 source = { editable = "appkit" }
 
 [package.dev-dependencies]
@@ -1722,7 +1722,7 @@ dev = [
 
 [[package]]
 name = "station-player"
-version = "0.34.0"
+version = "0.35.0"
 source = { editable = "player" }
 dependencies = [
     { name = "station-appkit" },
@@ -1763,7 +1763,7 @@ installer = [
 
 [[package]]
 name = "station-server"
-version = "0.33.0"
+version = "0.34.0"
 source = { editable = "server" }
 dependencies = [
     { name = "station-appkit" },
