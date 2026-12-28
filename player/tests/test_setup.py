@@ -620,6 +620,22 @@ def test_a_stations_name_goes_above_or_below_the_tuner_or_takes_turns(stations):
         assert resp.status == 400, bad
 
 
+def test_tags_are_picked_as_bands_on_the_tuner(stations):
+    app, port = stations
+    app.store.config.stations[0]["tags"] = ["News"]
+    app.store.config.stations[1]["tags"] = ["jazz"]
+    resp, state = request(port, "POST", "/api/settings", {"tuner_bands": ["news", " Jazz ", "JAZZ", "talk"]}, H)
+    # Spelled as the stations spell them, once each; one no station has yet is kept for when one does.
+    assert resp.status == 200 and state["config"]["tuner_bands"] == ["News", "jazz", "talk"]
+    assert json.loads(app.store.path.read_text())["tuner_bands"] == ["News", "jazz", "talk"]
+    assert ConfigStore(app.store.path.parent).config.tuner_bands == ["News", "jazz", "talk"]
+    state = request(port, "POST", "/api/settings", {"tuner_bands": []}, H)[1]
+    assert state["config"]["tuner_bands"] == []
+    for bad in ("news", None, {"a": 1}):
+        resp, _ = request(port, "POST", "/api/settings", {"tuner_bands": bad}, H)
+        assert resp.status == 400, bad
+
+
 def test_a_side_that_isnt_above_or_below_isnt_loaded():
     from station_player.config import _stations
     loaded = _stations([{"name": "A", "url": "http://a/", "side": "above"},

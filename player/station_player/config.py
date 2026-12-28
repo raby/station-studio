@@ -90,6 +90,9 @@ class Config:
     remote: bool = False
     remote_token: str = ""
     remote_port: int = 8766
+    # tags that are bands on the Radio page's tuner, like a radio's FM and
+    # AM: a switch between their dials (its stations with that tag)
+    tuner_bands: list[str] = field(default_factory=list)
     # how this player plays and looks, kept here rather than in the
     # browser so its own window and a browser tab share them (see
     # clean_prefs): only the ones that have been set
@@ -358,6 +361,7 @@ def config_from_json(data: dict) -> Config:
         if isinstance(data.get(key), bool):
             setattr(cfg, key, data[key])
     cfg.alarms = _alarms_from_json(data)
+    cfg.tuner_bands = clean_tags(data.get("tuner_bands"))
     cfg.prefs = clean_prefs(data.get("prefs"), strict=False)
     token = data.get("remote_token")
     if isinstance(token, str) and re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):

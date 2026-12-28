@@ -1114,6 +1114,14 @@ class PlayerApp:
             cfg.prefs = {**cfg.prefs, **clean}
         return self.prefs()
 
+    def set_tuner_bands(self, bands) -> None:
+        """Which tags are bands on the tuner (a list, as tags are given),
+        spelled as your stations spell them."""
+        if not isinstance(bands, list):
+            raise ValueError("tuner_bands must be a list of tags")
+        with self._change(rescan=False) as cfg:
+            cfg.tuner_bands = _same_spelling(clean_tags(bands), cfg.stations)
+
     def set_check_updates(self, on: bool) -> None:
         with self._change(rescan=False) as cfg:
             cfg.check_updates = on
@@ -2068,6 +2076,8 @@ def make_handler(app: PlayerApp):
                             if not isinstance(data[key], bool):
                                 raise ValueError(f"{key} must be true or false")
                             apply(data[key])
+                    if "tuner_bands" in data:
+                        app.set_tuner_bands(data["tuner_bands"])
                     if "alarms" in data:
                         app.set_alarms(data["alarms"])
                     elif "alarm" in data:

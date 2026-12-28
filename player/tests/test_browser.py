@@ -928,6 +928,84 @@ def test_a_drag_on_the_dial_can_be_called_off(page, player):
     page.wait_for_function("() => S.lib.stations.map((s) => s.name).join() === 'Bravo,Charlie,Alpha'")
 
 
+def test_bands_switch_the_tuner_between_tags(page, player):
+    app = player[0]
+    app.store.config.stations = [{"name": n, "url": f"http://127.0.0.1:9/{n}", "tags": t} for n, t in (
+        ("News 24", ["News"]), ("Jazz One", ["jazz"]), ("Talk Two", ["News", "london"]), ("Jazz Three", ["jazz", "london"]),
+        ("Off Air", ["News"]))]
+    app.store.config.stations[4]["tuner"] = False
+    page.reload()
+    page.locator(".nav-item[data-view=radio]").click()
+    sync_api.expect(page.locator(".tuner-bands")).to_have_count(0)  # none picked yet
+    # Picked in Settings › Radio.
+    open_settings(page, "radio")
+    bands = page.locator(".band-checks")
+    sync_api.expect(bands.locator(".check span")).to_have_text(["jazz", "london", "News"])
+    bands.get_by_role("checkbox", name="News", exact=True).check()
+    sync_api.expect(bands.get_by_role("checkbox", name="News", exact=True)).to_be_focused()
+    bands.get_by_role("checkbox", name="jazz", exact=True).check()
+    page.wait_for_function("() => S.lib.config.tuner_bands.length === 2")
+    assert app.store.config.tuner_bands == ["News", "jazz"]
+    page.locator(".nav-item[data-view=radio]").click()
+    switch = page.get_by_role("group", name="Band")
+    sync_api.expect(switch.get_by_role("button")).to_have_text(["All", "jazz", "News"])
+    sync_api.expect(switch.get_by_role("button", name="All")).to_have_attribute("aria-pressed", "true")
+    assert tuner_names(page) == ["News 24", "Jazz One", "Talk Two", "Jazz Three"]
+    # A band: its dial, its cards, the tag buttons in step, and the keyboard stays on it.
+    switch.get_by_role("button", name="News").click()
+    sync_api.expect(switch.get_by_role("button", name="News")).to_be_focused()
+    sync_api.expect(switch.get_by_role("button", name="News")).to_have_attribute("aria-pressed", "true")
+    assert tuner_names(page) == ["News 24", "Talk Two"]  # not Off Air: it's off the tuner
+    # The switch, a band pressed, passes the accessibility checks in both themes.
+    for theme in ("light", "dark"):
+        open_settings(page, "general")
+        page.locator("#appearance").select_option(theme)
+        page.wait_for_function(f"() => document.documentElement.dataset.theme === '{theme}'")
+        page.locator(".nav-item[data-view=radio]").click()
+        assert not accessibility_problems(page), theme
+    switch.get_by_role("button", name="News").focus()
+    sync_api.expect(page.locator("#station-tags .chip[aria-pressed=true]")).to_have_text("News (3)")
+    sync_api.expect(page.locator(".cards .card:visible .who .name")).to_have_text(["News 24", "Talk Two", "Off Air"])
+    # Number keys are the band's presets.
+    page.keyboard.press("2")
+    page.wait_for_function("() => S.station && S.station.name === 'Talk Two'")
+    # The tag buttons pick a band too; one that isn't a band leaves the switch on none.
+    page.locator("#station-tags .chip", has_text="jazz").click()
+    sync_api.expect(switch.get_by_role("button", name="jazz")).to_have_attribute("aria-pressed", "true")
+    assert tuner_names(page) == ["Jazz One", "Jazz Three"]
+    page.locator("#station-tags .chip", has_text="london").click()
+    sync_api.expect(switch.locator("[aria-pressed=true]")).to_have_count(0)
+    assert tuner_names(page) == ["Talk Two", "Jazz Three"]
+    # A band with one station on the tuner still has its dial, and the switch to leave it.
+    app.store.config.stations[2]["tags"] = ["london"]
+    page.evaluate("loadState().then(renderView)")
+    page.locator("#station-tags .chip", has_text="News").click()
+    sync_api.expect(page.locator("#tuner .tuner-name")).to_have_count(1)
+    switch.get_by_role("button", name="All").click()
+    sync_api.expect(page.locator("#tuner .tuner-name")).to_have_count(4)
+    # A tag with none on the tuner says so, and the switch stays.
+    app.store.config.stations[4]["tags"] = ["weather"]
+    page.evaluate("loadState().then(renderView)")
+    page.locator("#station-tags .chip", has_text="weather").click()
+    sync_api.expect(page.locator(".tuner-empty")).to_have_text("None of the weather stations are on the tuner.")
+    sync_api.expect(switch).to_be_visible()
+    # A band no station has now is listed, ticked, to let go of.
+    for st in app.store.config.stations:
+        st["tags"] = [t for t in st.get("tags", []) if t != "jazz"]
+    page.evaluate("loadState()")
+    open_settings(page, "radio")
+    gone = page.locator(".band-checks").get_by_role("checkbox", name="jazz (no stations have it now)", exact=True)
+    sync_api.expect(gone).to_be_checked()
+    gone.uncheck()
+    page.wait_for_function("() => S.lib.config.tuner_bands.join() === 'News'")
+    sync_api.expect(page.locator(".band-checks").get_by_text("jazz")).to_have_count(0)
+    # Unpicked: no switch.
+    page.locator(".band-checks").get_by_role("checkbox", name="News", exact=True).uncheck()
+    page.wait_for_function("() => S.lib.config.tuner_bands.length === 0")
+    page.locator(".nav-item[data-view=radio]").click()
+    sync_api.expect(page.locator(".tuner-bands")).to_have_count(0)
+
+
 def test_settings_arranges_the_tuner_with_arrows_sides_and_dragging(page, player):
     app = player[0]
     app.store.config.stations = [{"name": n, "url": f"http://127.0.0.1:9/{n}"} for n in ("Alpha", "Bravo", "Charlie")]

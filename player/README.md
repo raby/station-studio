@@ -391,6 +391,9 @@ name along the dial to move its station, or across the scale to put
 its name on the other side. Settings › Radio picks which of your
 stations are on it, and arranges them: drag them or use the arrows,
 and choose Above, Below or Automatic (taking turns) for each name.
+Tick tags there as **bands**, and the tuner gets a band switch, like a
+radio's FM and AM buttons: each band's dial is its stations with that
+tag (choosing one shows that tag's cards too, as the tag buttons do).
 
 **Ambient** in the sidebar fills the screen with a calm scene and its
 own sound, made as it plays: a fish tank, waves on a shore, or birds at

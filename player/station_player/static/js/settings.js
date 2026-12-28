@@ -79,7 +79,7 @@ const SETTINGS_TABS = [
   ["general", "General", "app", () => generalSection()],
   ["music", "Music", "music", musicPage],
   ["playback", "Playback", "headphones", () => playbackSection()],
-  ["radio", "Radio", "radio", () => tunerSettings()],
+  ["radio", "Radio", "radio", () => [tunerSettings(), bandSettings()]],
   ["alarm", "Alarm & sleep", "clock", alarmPage],
   ["remote", "Phone remote", "phone", () => remoteSection()],
   ["car", "In the car", "car", () => carSection()],
@@ -446,6 +446,35 @@ function tunerSettings() {
       "Drag a station, or use its arrows, to change the order (the Radio page's too), or drag its name along the dial itself. ",
       "Each name sits above or below the dial: Automatic takes turns with the one before it. On the dial, drag a name across it to put it on the other side."),
     stations.length ? list : el("p", { class: "help" }, "Add stations on the Radio page first."));
+}
+
+// Settings › Radio: which of your stations' tags are bands on the tuner.
+// A band no station has now is listed too, ticked, so it can be let go
+// (kept, it'd be a band again as soon as a station had that tag).
+function bandSettings() {
+  const picked = S.lib.config.tuner_bands || [];
+  const isBand = (t) => picked.some((b) => b.toLowerCase() === t.toLowerCase());
+  const had = [...stationTags().keys()];
+  const gone = picked.filter((b) => !had.some((t) => t.toLowerCase() === b.toLowerCase()));
+  const tags = [...had, ...gone].sort((a, b) => a.localeCompare(b));
+  const label = (t) => (gone.includes(t) ? `${t} (no stations have it now)` : t);
+  const change = (tag) => async (on) => {
+    const bands = on ? [...picked, tag] : picked.filter((b) => b.toLowerCase() !== tag.toLowerCase());
+    try {
+      await loadState(await api("/api/settings", { tuner_bands: bands }, { quiet: true }));
+      toast(on ? `${tag} is a band on the tuner` : `${tag} isn't a band now`);
+    } catch (err) {
+      renderErrors(err.message);
+    }
+  };
+  return el("section", {},
+    el("h2", {}, "Bands"),
+    el("p", { class: "help" },
+      "Like a radio's FM and AM buttons, bands switch the tuner between groups of your stations: each tag you tick is a band, ",
+      "its dial the stations with that tag, and All is all of them. Choosing a band shows its stations' cards too, as the tag buttons on the Radio page do."),
+    tags.length
+      ? el("div", { class: "checks band-checks" }, tags.map((t, i) => checkbox(`band-${i}`, label(t), isBand(t), change(t))))
+      : el("p", { class: "help" }, "Give your stations tags (edit a station on the Radio page) to make bands of them."));
 }
 
 // Move one of your stations to position `to` (0 is first), saying so,
