@@ -8,6 +8,10 @@ CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-28
+
+Text that's easier to read, a server's port checked as you save it, and Update now saying when it's restarting.
+
 ### Fixed
 
 - Small text that was too faint to read easily (section headings, the
