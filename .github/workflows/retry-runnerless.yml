@@ -1,0 +1,51 @@
+name: Retry jobs that got no runner
+
+# GitHub's macOS runners, Apple Silicon above all, are short: a job that
+# no runner takes in time is cancelled ("The job was not acquired by
+# Runner of type hosted even after multiple attempts"). In a week of
+# December 2026, 18 of 50 Apple Silicon jobs went that way, and 6 of 27
+# Intel ones; none on Windows or Linux. They're rerun here by themselves,
+# up to twice, so a pull request isn't stuck waiting for someone to.
+#
+# Only when every job that didn't pass is one of those: a real failure,
+# or a run cancelled because a newer push replaced it, is left as it is.
+
+on:
+  workflow_run:
+    workflows: [CI, Station Player installers, Station Server installers, Station Studio installers]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rerun the jobs no runner took
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | "\(.id) \(.conclusion)"')
+          [ -n "$jobs" ] || { echo "Nothing to rerun."; exit 0; }
+          stuck=0
+          while read -r id conclusion; do
+            said=$(gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message' || true)
+            if [ "$conclusion" = cancelled ] && grep -q "not acquired by Runner" <<<"$said"; then
+              stuck=$((stuck + 1))
+            else
+              echo "Job $id is $conclusion for another reason: leaving the run as it is."
+              exit 0
+            fi
+          done <<<"$jobs"
+          echo "$stuck job(s) got no runner: rerunning them (attempt $((ATTEMPT + 1)))."
+          gh run rerun "$RUN" --failed -R "$REPO"
