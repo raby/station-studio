@@ -37,6 +37,14 @@ on:
         type: string
         default: ''
 
+# A new push to a pull request cancels its older runs, so their Mac jobs
+# give their place in the queue up (macOS runners are scarce: see
+# retry-runnerless.yml). Runs on main, and for a release (workflow_call:
+# its run's own id, so never the caller's group), are never cancelled.
+concurrency:
+  group: studio-installers-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
