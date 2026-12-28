@@ -8,7 +8,23 @@
 // to 108, an FM dial's markings, but stations sit evenly along it, not
 // at frequencies (most internet stations have none), so those numbers
 // meant nothing.
-const TUNE = { stations: [], drag: false, noise: null, fit: null };
+//
+// Drag a name along the dial to move its station (in your stations'
+// order, so the numbers and the Radio page's cards move too), or across
+// the scale to put its name on the other side. Settings › Radio does the
+// same with Up and Down, and Above, Below or Automatic.
+const TUNE = { stations: [], drag: false, noise: null, fit: null, move: null, moved: false };
+
+// Where each name sits: above or below the scale, as set for its station,
+// or else on the other side from the name before it, so neighbours take
+// turns (as they all did before a side could be set).
+function tunerSides(stations) {
+  const out = [];
+  for (const st of stations) {
+    out.push(st.side === "above" || st.side === "below" ? st.side : out[out.length - 1] === "above" ? "below" : "above");
+  }
+  return out;
+}
 
 function tuner(stations) {
   TUNE.stations = stations;
@@ -19,9 +35,10 @@ function tuner(stations) {
     if (maxWidth) node.style.maxWidth = `${maxWidth}%`;
     return node;
   };
-  // Names, each with its logo, take turns above and below the scale, so
-  // neighbours don't touch, with a short line to their spot on the dial.
-  // When names would still touch (syncTunerFit), only the logos show.
+  // Names, each with its logo, sit above or below the scale (tunerSides),
+  // with a short line to their spot on the dial. When names on the same
+  // side would touch (syncTunerFit), only the logos show.
+  const low = tunerSides(stations).map((side) => side === "below");
   const spot = (i) => ((i + 0.5) / n) * 100;
   // Each station's number, under its spot. The scale is inset 4% from
   // each side of the dial, so the spot is moved into its terms. 1, 5,
@@ -32,11 +49,14 @@ function tuner(stations) {
       class: major(i) ? "tuner-mark major" : "tuner-mark", "data-url": st.url,
     }, String(i + 1)), ((spot(i) - 4) / 92) * 100)));
   const names = el("div", { class: "tuner-names" },
-    ...stations.map((st, i) => place(el("span", { class: i % 2 ? "tuner-line low" : "tuner-line", "data-url": st.url }), spot(i))),
+    ...stations.map((st, i) => place(el("span", { class: low[i] ? "tuner-line low" : "tuner-line", "data-url": st.url }), spot(i))),
     ...stations.map((st, i) => place(el("button", {
-      type: "button", class: i % 2 ? "tuner-name low" : "tuner-name", tabindex: -1, "data-url": st.url, title: st.name, "aria-label": st.name,
-      onclick: () => tuneTo(i),
-    }, stationArt(st, "glyph"), el("span", { class: "tuner-label" }, st.name)), spot(i), Math.min(48, 200 / n))));
+      type: "button", class: low[i] ? "tuner-name low" : "tuner-name", tabindex: -1, "data-url": st.url, title: st.name, "aria-label": st.name,
+      onclick: () => { if (!TUNE.moved) tuneTo(i); TUNE.moved = false; },
+      onpointerdown: (e) => moveStart(e, i),  // and on: the listeners on the document, below
+    }, stationArt(st, "glyph"), el("span", { class: "tuner-label" }, st.name)), spot(i), Math.min(48, 200 / n))),
+    // Where a name being dragged would go.
+    el("span", { class: "tuner-drop", id: "tuner-drop", hidden: true }));
   // The slider (for the keyboard and screen readers) is a layer of the
   // dial under the names, not the dial itself: a slider can't hold
   // buttons, and the names are buttons to click.
@@ -87,7 +107,7 @@ function syncTunerFit() {
     b.style.marginLeft = `${shift}px`;
   }
   const rows = [[], []];
-  dial.querySelectorAll(".tuner-name").forEach((b, i) => rows[i % 2].push(b.getBoundingClientRect()));
+  dial.querySelectorAll(".tuner-name").forEach((b) => rows[b.classList.contains("low") ? 1 : 0].push(b.getBoundingClientRect()));
   const crowded = rows.some((row) => row.some((r, i) => i && r.left < row[i - 1].right + 4))
     || [...dial.querySelectorAll(".tuner-label")].some((l) => l.scrollWidth > l.clientWidth + 1);
   dial.classList.toggle("logos-only", crowded);
@@ -138,6 +158,108 @@ function endDrag(e, tune) {
   staticHiss(0);
   if (tune) tuneTo(dialSpot(e).i);
   else syncTuner();
+}
+
+// ---- arranging: a name dragged to another spot, or across the scale ----
+// A few pixels' movement makes it a drag; less is a click, which tunes.
+// Let go well away from the dial, or press Escape, and nothing moves.
+// The rest of the drag is followed on the document, so a page redrawn
+// under it (a phone remote's request, say) ends it there too.
+
+function moveStart(e, i) {
+  if (e.button !== 0) return;
+  e.currentTarget.setPointerCapture(e.pointerId);
+  TUNE.move = { i, x: e.clientX, y: e.clientY, button: e.currentTarget, moving: false, to: i, side: null, away: false };
+  TUNE.moved = false;
+}
+
+// Where on the dial a name dropped here would go: its spot, and which
+// side of the scale; `away` when it's too far off the dial to go at all.
+function moveSpot(e) {
+  const dial = $("#tuner");
+  const box = dial.getBoundingClientRect();
+  const scale = dial.querySelector(".tuner-scale").getBoundingClientRect();
+  const n = TUNE.stations.length;
+  const x = Math.max(0, Math.min(0.9999, (e.clientX - box.left) / box.width));
+  const margin = 40;
+  const away = e.clientX < box.left - margin || e.clientX > box.right + margin
+    || e.clientY < box.top - margin || e.clientY > box.bottom + margin;
+  return { to: Math.floor(x * n), side: e.clientY < scale.top + scale.height / 2 ? "above" : "below", away };
+}
+
+document.addEventListener("pointermove", (e) => {
+  const m = TUNE.move;
+  if (!m) return;
+  if (!m.button.isConnected) { moveDone(); return; }  // the dial was redrawn
+  const dx = e.clientX - m.x, dy = e.clientY - m.y;
+  if (!m.moving && Math.hypot(dx, dy) < 6) return;
+  m.moving = true;
+  $("#tuner").classList.add("arranging");
+  m.button.classList.add("moving");
+  m.button.style.translate = `${dx}px ${dy}px`;
+  Object.assign(m, moveSpot(e));
+  m.button.classList.toggle("away", m.away);
+  const drop = $("#tuner-drop");
+  drop.hidden = m.away;
+  drop.classList.toggle("low", m.side === "below");
+  drop.style.left = `${((m.to + 0.5) / TUNE.stations.length) * 100}%`;
+});
+document.addEventListener("pointerup", () => moveDone(true));
+document.addEventListener("pointercancel", () => moveDone());
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && TUNE.move?.moving) {
+    e.preventDefault();
+    e.stopPropagation();
+    moveDone();
+  }
+}, true);  // before Escape's other uses (closing Ambient, say)
+
+// The drag over: put things back, and if it's let go on the dial, move
+// the station there.
+function moveDone(drop = false) {
+  const m = TUNE.move;
+  if (!m) return;
+  TUNE.move = null;
+  if (!m.moving) return;  // a click: it tunes
+  TUNE.moved = true;  // so the click that follows doesn't
+  setTimeout(() => { TUNE.moved = false; });
+  m.button.classList.remove("moving", "away");
+  m.button.style.translate = "";
+  $("#tuner")?.classList.remove("arranging");
+  const marker = $("#tuner-drop");
+  if (marker) marker.hidden = true;
+  if (drop && !m.away && m.button.isConnected) arrangeTuner(m.i, m.to, m.side);
+}
+
+// Put the dial's station i at spot `to`, its name `side` of the scale.
+// The dial is your stations in their order, less any left off it (or
+// not in the tag shown), so it moves in that order: to just after the
+// station it'll follow on the dial, or before the first. Its side is
+// kept as Automatic when that's where taking turns would put it there.
+async function arrangeTuner(i, to, side) {
+  const st = TUNE.stations[i];
+  const others = TUNE.stations.filter((_, k) => k !== i);
+  const placed = [...others.slice(0, to), { ...st, side: undefined }, ...others.slice(to)];
+  const setting = st.side ? side : side === tunerSides(placed)[to] ? "auto" : side;
+  const changes = [];
+  if (to !== i) {
+    const rest = (S.lib.stations || []).filter((x) => x.url !== st.url);
+    const at = (url) => rest.findIndex((x) => x.url === url);
+    changes.push(["/api/stations/move", { url: st.url, to: to === 0 ? at(others[0].url) : at(others[to - 1].url) + 1 }]);
+  }
+  if ((st.side || "auto") !== setting) changes.push(["/api/stations/update", { url: st.url, side: setting }]);
+  if (!changes.length) return;
+  try {
+    let state;
+    for (const [path, body] of changes) state = await api(path, body, { quiet: true });
+    await loadState(state);
+    renderView();
+    const sideChanged = (st.side || "auto") !== setting;
+    announce(to === i ? `${st.name}'s name is ${side} the dial`
+      : `${st.name} moved to number ${to + 1} on the tuner${sideChanged ? `, its name ${side} the dial` : ""}`);
+  } catch (err) {
+    renderErrors(err.message);
+  }
 }
 
 function tuneTo(i) {

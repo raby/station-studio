@@ -7,6 +7,14 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
 
 ## [Unreleased]
 
+### Added
+
+- Arrange the tuner: drag a station's name along the dial to move it,
+  or across the dial to put its name on the other side. Settings ›
+  Radio lists your stations in order, to drag or move with arrows, with
+  Above, Below or Automatic (taking turns, as before) for each name.
+  Moving a station moves it on the Radio page and its number key too.
+
 ### Fixed
 
 - Screen readers met the tuner as a slider with the station names'

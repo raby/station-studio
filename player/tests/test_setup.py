@@ -604,6 +604,29 @@ def test_station_update_validation(stations):
     assert app.store.config.stations[0]["url"] == "http://a.example/1"
 
 
+def test_a_stations_name_goes_above_or_below_the_tuner_or_takes_turns(stations):
+    app, port = stations
+    resp, state = request(port, "POST", "/api/stations/update", {"url": "http://b.example/2", "side": "above"}, H)
+    assert resp.status == 200 and state["stations"][1]["side"] == "above"
+    state = request(port, "POST", "/api/stations/update", {"url": "http://b.example/2", "side": "below"}, H)[1]
+    assert state["stations"][1]["side"] == "below"
+    assert json.loads(app.store.path.read_text())["stations"][1]["side"] == "below"
+    # Kept as it's saved, and nothing for the others: they take turns.
+    assert [s.get("side") for s in ConfigStore(app.store.path.parent).config.stations] == [None, "below", None]
+    state = request(port, "POST", "/api/stations/update", {"url": "http://b.example/2", "side": "auto"}, H)[1]
+    assert "side" not in state["stations"][1]
+    for bad in ("middle", True, 1):
+        resp, _ = request(port, "POST", "/api/stations/update", {"url": "http://b.example/2", "side": bad}, H)
+        assert resp.status == 400, bad
+
+
+def test_a_side_that_isnt_above_or_below_isnt_loaded():
+    from station_player.config import _stations
+    loaded = _stations([{"name": "A", "url": "http://a/", "side": "above"},
+                        {"name": "B", "url": "http://b/", "side": "sideways"}])
+    assert [s.get("side") for s in loaded] == ["above", None]
+
+
 def test_station_update_resolves_playlist_links(stations, monkeypatch):
     app, port = stations
     monkeypatch.setattr("station_player.server._fetch_text", lambda url, *a: "File1=http://real.example/s\n")
