@@ -833,7 +833,10 @@ svg.analogue.huge { width: min(62vh, 78vw); height: auto; }
     linear-gradient(var(--panel-2), var(--panel));
   box-shadow: inset 0 2px 10px rgba(0, 0, 0, .35);
 }
-.tuner-dial:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The slider: the dial's keyboard and screen-reader side, a layer under the names. */
+.tuner-slider { position: absolute; inset: 0; border-radius: inherit; }
+.tuner-slider:focus { outline: none; }
+.tuner-slider:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }  /* inside: the dial clips what's outside */
 .tuner-scale {
   position: absolute; left: 4%; right: 4%; top: 48px; height: 18px;
   background: repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 1%) bottom / 100% 6px no-repeat;
@@ -876,6 +879,20 @@ svg.analogue.huge { width: min(62vh, 78vw); height: auto; }
   transition: left .35s cubic-bezier(.3, .7, .2, 1); pointer-events: none;
 }
 .tuner-dial.tuning .tuner-needle { transition: none; }
+/* Bands, like an old set's push buttons: the one pressed lit. */
+.tuner-bands { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.tuner-band {
+  min-height: 30px; padding: 4px 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border-strong); background: linear-gradient(var(--panel-2), var(--panel));
+  color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .25);
+}
+.tuner-band:hover { color: var(--text); }
+.tuner-band[aria-pressed="true"] {
+  color: var(--accent); border-color: var(--accent);
+  background: var(--panel); box-shadow: inset 0 2px 4px rgba(0, 0, 0, .3);
+}
+.tuner-empty { display: flex; align-items: center; justify-content: center; color: var(--muted); cursor: default; }
 /* Arranging: the name dragged follows the pointer; a bar marks where it'll go, and on which side. */
 .tuner-dial.arranging, .tuner-dial.arranging .tuner-name { cursor: grabbing; }
 .tuner-name.moving { z-index: 2; color: var(--text); background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }

@@ -111,12 +111,14 @@ function stationTags() {
   return counts;
 }
 
+// The tag shown: its stations' cards, and on the tuner (whose band
+// switch picks it too: tunerBands).
 let stationTag = store("station-tag") || "";
-function setStationTag(tag) {
+function setStationTag(tag, focus = `#view #station-tags [data-tag="${CSS.escape(tag)}"]`) {
   stationTag = tag;
   store("station-tag", tag);
   renderKeepingEdits();
-  refocus(`#view #station-tags [data-tag="${CSS.escape(tag)}"]`);
+  refocus(focus);
 }
 
 // Draw the Radio page again, keeping what's typed in a station being
@@ -297,7 +299,7 @@ function radioView() {
       }, ...iconLabel("search", "Find logos")) : null),
     counts.size ? el("div", { class: "tag-filter", id: "station-tags", role: "group", "aria-label": "Show stations tagged" },
       chip("All", ""), ...[...counts.keys()].sort((a, b) => a.localeCompare(b)).map((t) => chip(`${t} (${counts.get(t)})`, t))) : null,
-    visible.filter(onTuner).length > 1 ? tuner(visible.filter(onTuner)) : null,
+    radioTuner(stations, visible),
     cards.length ? el("div", { class: "cards" }, cards) : el("div", { class: "empty-state" },
       el("div", { class: "glyph big" }, icon("radio")),
       el("h2", {}, "No stations yet"),

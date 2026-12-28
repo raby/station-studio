@@ -14,9 +14,17 @@ needs its section before it can go out (see CONTRIBUTING, "Releasing").
   Radio lists your stations in order, to drag or move with arrows, with
   Above, Below or Automatic (taking turns, as before) for each name.
   Moving a station moves it on the Radio page and its number key too.
+- Bands on the tuner, like a radio's FM and AM buttons: tick tags as
+  bands in Settings › Radio, and a band switch on the tuner moves
+  between their dials, each the stations with that tag, and All. The
+  number keys tune within the band, and choosing one shows its cards,
+  in step with the tag buttons.
 
 ### Fixed
 
+- Screen readers met the tuner as a slider with the station names'
+  buttons inside it, which a slider can't hold: the names are beside the
+  slider now, so both are read as what they are.
 - Small text that was too faint to read easily (section headings, the
   version, durations, hints) is a little stronger in both themes, and
   the light theme's orange a little deeper, so all text has the contrast
